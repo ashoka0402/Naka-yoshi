@@ -1,0 +1,18 @@
+# Local development only. Loopback signaling; no hosted inference.
+port: 7880
+bind_addresses:
+  - 127.0.0.1
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: false
+  node_ip: 127.0.0.1
+  enable_loopback_candidate: true
+keys:
+  devkey: development-only-change-this-secret-123456
+logging:
+  level: warn
+room:
+  max_participants: 2  # The human plus the worker representing four virtual friend seats.
+  empty_timeout: 30
+  departure_timeout: 5

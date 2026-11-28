@@ -1,0 +1,758 @@
+{
+  "$defs": {
+    "Candidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Candidate",
+          "type": "string"
+        },
+        "input_sample": {
+          "minimum": 0,
+          "title": "Input Sample",
+          "type": "integer"
+        },
+        "played_samples": {
+          "maximum": 2880000,
+          "minimum": 0,
+          "title": "Played Samples",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "candidate",
+        "input_sample",
+        "played_samples"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    },
+    "CandidateEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "room": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Room",
+          "type": "string"
+        },
+        "incarnation": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Incarnation",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "grant": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant"
+        },
+        "type": {
+          "const": "interrupt.candidate",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Candidate"
+        }
+      },
+      "required": [
+        "room",
+        "incarnation",
+        "id",
+        "seq",
+        "type",
+        "payload"
+      ],
+      "title": "CandidateEvent",
+      "type": "object"
+    },
+    "Clear": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Candidate",
+          "type": "string"
+        }
+      },
+      "required": [
+        "candidate"
+      ],
+      "title": "Clear",
+      "type": "object"
+    },
+    "ClearEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "room": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Room",
+          "type": "string"
+        },
+        "incarnation": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Incarnation",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "grant": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant"
+        },
+        "type": {
+          "const": "interrupt.clear",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Clear"
+        }
+      },
+      "required": [
+        "room",
+        "incarnation",
+        "id",
+        "seq",
+        "type",
+        "payload"
+      ],
+      "title": "ClearEvent",
+      "type": "object"
+    },
+    "Commit": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "friend": {
+          "anyOf": [
+            {
+              "enum": [
+                "mira",
+                "kabir",
+                "anya",
+                "rohan"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Friend"
+        },
+        "mode": {
+          "default": "direct",
+          "enum": [
+            "direct",
+            "round"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Commit",
+      "type": "object"
+    },
+    "CommitEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "room": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Room",
+          "type": "string"
+        },
+        "incarnation": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Incarnation",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "grant": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant"
+        },
+        "type": {
+          "const": "input.commit",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Commit"
+        }
+      },
+      "required": [
+        "room",
+        "incarnation",
+        "id",
+        "seq",
+        "type",
+        "payload"
+      ],
+      "title": "CommitEvent",
+      "type": "object"
+    },
+    "Confirm": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Candidate",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "sustained_speech",
+            "explicit_takeover",
+            "manual"
+          ],
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "candidate",
+        "reason"
+      ],
+      "title": "Confirm",
+      "type": "object"
+    },
+    "ConfirmEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "room": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Room",
+          "type": "string"
+        },
+        "incarnation": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Incarnation",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "grant": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant"
+        },
+        "type": {
+          "const": "interrupt.confirm",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Confirm"
+        }
+      },
+      "required": [
+        "room",
+        "incarnation",
+        "id",
+        "seq",
+        "type",
+        "payload"
+      ],
+      "title": "ConfirmEvent",
+      "type": "object"
+    },
+    "Empty": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "Empty",
+      "type": "object"
+    },
+    "MuteEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "room": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Room",
+          "type": "string"
+        },
+        "incarnation": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Incarnation",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "grant": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant"
+        },
+        "type": {
+          "const": "control.mute",
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Muted"
+        }
+      },
+      "required": [
+        "room",
+        "incarnation",
+        "id",
+        "seq",
+        "type",
+        "payload"
+      ],
+      "title": "MuteEvent",
+      "type": "object"
+    },
+    "Muted": {
+      "additionalProperties": false,
+      "properties": {
+        "muted": {
+          "title": "Muted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "muted"
+      ],
+      "title": "Muted",
+      "type": "object"
+    },
+    "ProgressEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "room": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Room",
+          "type": "string"
+        },
+        "incarnation": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Incarnation",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "grant": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant"
+        },
+        "type": {
+          "enum": [
+            "output.progress",
+            "output.drained"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Receipt"
+        }
+      },
+      "required": [
+        "room",
+        "incarnation",
+        "id",
+        "seq",
+        "type",
+        "payload"
+      ],
+      "title": "ProgressEvent",
+      "type": "object"
+    },
+    "Ready": {
+      "additionalProperties": false,
+      "properties": {
+        "binding": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Binding",
+          "type": "string"
+        }
+      },
+      "required": [
+        "binding"
+      ],
+      "title": "Ready",
+      "type": "object"
+    },
+    "ReadyEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "room": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Room",
+          "type": "string"
+        },
+        "incarnation": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Incarnation",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "grant": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant"
+        },
+        "type": {
+          "enum": [
+            "output.ready",
+            "output.started"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Ready"
+        }
+      },
+      "required": [
+        "room",
+        "incarnation",
+        "id",
+        "seq",
+        "type",
+        "payload"
+      ],
+      "title": "ReadyEvent",
+      "type": "object"
+    },
+    "Receipt": {
+      "additionalProperties": false,
+      "properties": {
+        "binding": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Binding",
+          "type": "string"
+        },
+        "played_samples": {
+          "maximum": 2880000,
+          "minimum": 0,
+          "title": "Played Samples",
+          "type": "integer"
+        },
+        "confidence": {
+          "enum": [
+            "render_estimate",
+            "uncertain"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "binding",
+        "played_samples",
+        "confidence"
+      ],
+      "title": "Receipt",
+      "type": "object"
+    },
+    "StopEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "title": "V",
+          "type": "integer"
+        },
+        "room": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Room",
+          "type": "string"
+        },
+        "incarnation": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Incarnation",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 1,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "grant": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grant"
+        },
+        "type": {
+          "enum": [
+            "control.stop",
+            "control.end"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "room",
+        "incarnation",
+        "id",
+        "seq",
+        "type",
+        "payload"
+      ],
+      "title": "StopEvent",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "control.end": "#/$defs/StopEvent",
+      "control.mute": "#/$defs/MuteEvent",
+      "control.stop": "#/$defs/StopEvent",
+      "input.commit": "#/$defs/CommitEvent",
+      "interrupt.candidate": "#/$defs/CandidateEvent",
+      "interrupt.clear": "#/$defs/ClearEvent",
+      "interrupt.confirm": "#/$defs/ConfirmEvent",
+      "output.drained": "#/$defs/ProgressEvent",
+      "output.progress": "#/$defs/ProgressEvent",
+      "output.ready": "#/$defs/ReadyEvent",
+      "output.started": "#/$defs/ReadyEvent"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ReadyEvent"
+    },
+    {
+      "$ref": "#/$defs/ProgressEvent"
+    },
+    {
+      "$ref": "#/$defs/CandidateEvent"
+    },
+    {
+      "$ref": "#/$defs/ClearEvent"
+    },
+    {
+      "$ref": "#/$defs/ConfirmEvent"
+    },
+    {
+      "$ref": "#/$defs/CommitEvent"
+    },
+    {
+      "$ref": "#/$defs/StopEvent"
+    },
+    {
+      "$ref": "#/$defs/MuteEvent"
+    }
+  ],
+  "title": "RoomClientEvent"
+}

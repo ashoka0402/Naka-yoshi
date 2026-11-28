@@ -1,0 +1,13 @@
+{
+  "name": "ai-group-friends-workspace",
+  "private": true,
+  "workspaces": ["apps/web"],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=apps/web",
+    "test": "npm run test --workspace=apps/web",
+    "typecheck": "npm run typecheck --workspace=apps/web",
+    "protocol": "python -m scripts.export_protocol && json2ts -i packages/protocol/client.schema.json -o apps/web/lib/protocol.generated.ts"
+  },
+  "devDependencies": {"json-schema-to-typescript": "15.0.4"}
+}

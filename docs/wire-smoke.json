@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "kind": "running_asgi_wire_smoke",
+  "synthetic_receipts": true,
+  "browser_or_acoustic_measurement": false,
+  "checks": [
+    "authenticated_five_seat_snapshot",
+    "live_producer_stop_excludes_unacknowledged_text",
+    "continuous_tagged_pcm_has_no_old_media_or_sample_gaps",
+    "producer_completion_and_client_drain_reconcile",
+    "leave_reclaims_room_and_rejoin_gets_new_incarnation"
+  ],
+  "duration_ms": 10520
+}

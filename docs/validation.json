@@ -1,0 +1,41 @@
+{
+  "date": "2026-11-20",
+  "project_version": "0.2.0",
+  "python_tests_passed": 70,
+  "typescript_and_actual_worklet_tests_passed": 18,
+  "late_event_permutations_passed": 5040,
+  "late_event_permutations_are_one_python_test": true,
+  "cross_friend_handoffs_covered": 12,
+  "diagnostic_wire_checks_passed": 5,
+  "native_livekit_source_lifecycle": "passed",
+  "real_livekit_call": {
+    "status": "blocked",
+    "checks": [],
+    "browser_or_acoustic_measurement": false,
+    "reason": "environment_denied_network_interface_discovery",
+    "duration_ms": 281
+  },
+  "python_lint": "passed",
+  "typescript_check_and_next_production_build": "passed",
+  "full_browser_smoke": {
+    "status": "blocked_in_previous_stage",
+    "executed_checks": 0
+  },
+  "rtc_playback_history": "forced_uncertain_server_side_no_assistant_text_committed",
+  "acoustic_latency_and_500ms_reply_target": "unmeasured",
+  "speech_mode": "prerecorded_local_fixtures_no_asr_or_llm",
+  "tested_python_packages": {
+    "fastapi": "0.141.1",
+    "uvicorn": "0.52.1",
+    "pydantic": "2.13.4",
+    "pytest": "9.2.0",
+    "pytest-asyncio": "1.5.0",
+    "ruff": "0.17.6",
+    "httpx": "0.28.1",
+    "websockets": "16.0",
+    "livekit": "1.3.0",
+    "livekit-api": "1.2.3"
+  },
+  "tested_browser_sdk": "livekit-client 2.24.1",
+  "target_local_media_server": "1.13.11"
+}

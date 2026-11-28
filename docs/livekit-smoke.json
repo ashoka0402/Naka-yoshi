@@ -1,0 +1,7 @@
+{
+  "status": "blocked",
+  "checks": [],
+  "browser_or_acoustic_measurement": false,
+  "reason": "environment_denied_network_interface_discovery",
+  "duration_ms": 281
+}

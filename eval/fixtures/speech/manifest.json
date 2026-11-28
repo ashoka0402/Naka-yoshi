@@ -1,0 +1,59 @@
+{
+  "sample_rate": 24000,
+  "kind": "original_synthetic_test_speech",
+  "generator": "FFmpeg Flite, offline",
+  "speakers": {
+    "mira": {
+      "voice": "slt",
+      "clauses": [
+        {
+          "text": "I am Mira. This is a recorded voice test. You can interrupt me at any time.",
+          "file": "mira-0.wav"
+        },
+        {
+          "text": "Try calling Neha tomorrow. This second sentence must stay out of memory if unheard.",
+          "file": "mira-1.wav"
+        }
+      ]
+    },
+    "kabir": {
+      "voice": "rms",
+      "clauses": [
+        {
+          "text": "I am Kabir. That was a clean handoff. Only one friend should be speaking.",
+          "file": "kabir-0.wav"
+        },
+        {
+          "text": "This is recorded test audio. Say wait, press stop, or invite another friend.",
+          "file": "kabir-1.wav"
+        }
+      ]
+    },
+    "anya": {
+      "voice": "awb",
+      "clauses": [
+        {
+          "text": "I am Anya. I have the floor now. The other three friends are listening.",
+          "file": "anya-0.wav"
+        },
+        {
+          "text": "This is a recorded test. A canceled reply must never come back after I start.",
+          "file": "anya-1.wav"
+        }
+      ]
+    },
+    "rohan": {
+      "voice": "kal",
+      "clauses": [
+        {
+          "text": "I am Rohan. One microphone, four friends, and one voice at a time.",
+          "file": "rohan-0.wav"
+        },
+        {
+          "text": "This is recorded speech for testing. The real conversation engine comes next.",
+          "file": "rohan-1.wav"
+        }
+      ]
+    }
+  }
+}

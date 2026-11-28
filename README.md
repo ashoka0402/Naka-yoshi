@@ -1,0 +1,233 @@
+# AI Group Friends
+
+An interruption-first voice room for **you + Mira, Kabir, Anya, and Rohan**.
+
+Version **0.2.0** adds the local LiveKit/WebRTC media adapter to the interruption
+controller. The implementation tackles the hardest correctness problem: yielding the
+floor immediately, rejecting late canceled audio, and keeping unheard text out
+of the shared conversation. It includes a runnable Next.js call room, a FastAPI
+worker, four distinct offline voice fixtures, and deterministic race tests.
+Choose diagnostic PCM or WebRTC before Join. Both retain the same floor rules.
+
+**This is a diagnostic prototype.** The voices play original prerecorded test
+lines. Typed turns exercise routing. Microphone input exercises capture and
+interruption detection; it is **not transcribed**. There is no live language
+model, hosted voice integration, or measured 500 ms conversational reply claim.
+
+## Run locally
+
+Use Python 3.11+ and Node.js 22.9+ on Windows, macOS, or Linux. The generated
+speech WAVs are included. No FFmpeg, model download, GPU, Docker, account, or
+paid API key is needed to run them.
+
+From the extracted project directory:
+
+```sh
+python -m venv .venv
+```
+
+Activate it on macOS/Linux/WSL:
+
+```sh
+source .venv/bin/activate
+```
+
+Or on Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Then, on either platform:
+
+```sh
+python -m pip install -e ".[dev]"
+npm ci
+python scripts/dev.py
+```
+
+Open **http://127.0.0.1:3000** in desktop Chromium/Chrome. Allow the microphone
+and use headphones for the initial test. Ctrl+C stops the API and web processes.
+The launch script binds both to loopback. One browser room is admitted at once.
+
+If you prefer two terminals, run these from the project root:
+
+```sh
+python -m uvicorn services.api.app:app --host 127.0.0.1 --port 8000 --no-access-log
+npm run dev
+```
+
+## Try the hard cases
+
+1. Join and click **Play Mira’s test**. Speak for a moment or press **Stop reply**.
+   Microphone capture stays live. The old reply must remain silent.
+2. With **Auto route** selected, type `Wait, Kabir, it was the introduction.`
+   Kabir receives a new grant and plays his test voice. A friend selected in the
+   dropdown takes precedence over a spoken/typed name.
+3. Play **All four · Anya first**. Only one voice plays at a time; a 750 ms listen
+   window separates drained replies. Stop or a confirmed interruption clears
+   every remaining invitation.
+4. Interrupt Mira before the second aligned test clause finishes. A canceled
+   reply's generated caption is replaced by complete supported clauses only.
+   The regression suite checks that the unheard `Neha tomorrow` fact is absent
+   from the next friend's context.
+5. Leave and rejoin. The old mic track and audio context are released. The new
+   room has a fresh incarnation and starts with empty context.
+
+The experimental energy detector ducks after two 20 ms positive windows and
+confirms sustained input at 180 ms. These are **algorithm settings**, not measured
+acoustic guarantees. Coughs, long acknowledgments, fan noise, and speaker echo
+can cause false stops. Turn it off to test manual Stop and routing separately.
+Silence alone never starts an unsolicited AI conversation.
+
+## Use local LiveKit/WebRTC
+
+Install the official [LiveKit Server 1.13.11](https://github.com/livekit/livekit/releases/tag/v1.13.11)
+for your operating system and make `livekit-server` available on PATH. Then:
+
+```sh
+python -m pip install -e ".[dev,rtc]"
+npm ci
+python scripts/dev.py --livekit
+```
+
+Open http://127.0.0.1:3000 and select **WebRTC · local LiveKit** before Join.
+The launcher starts the server, API and web client with the included local
+development settings. On Windows, an executable path can be passed after
+`--livekit` if it is not on PATH. Ctrl+C stops the launched process groups.
+
+The local configuration uses signaling TCP 7880, RTC TCP 7881 and UDP 7882.
+It supports the same computer, one human and the worker representing four AI
+seats. It is not a phone-over-LAN, public hosting, HTTPS/TURN or production-auth
+configuration. Its included API key/secret are public development examples.
+This version rejects non-loopback media URLs and never switches to a paid service.
+
+In WebRTC mode audio uses Opus/WebRTC; the authenticated WebSocket carries
+control only. The original permitted mic track is published once. Each reply
+gets a new track SID and a new immutable AudioWorklet output gate. No HTML
+audio sink or reused per-track gate can play around the controller. The SDK
+shares the app's existing AudioContext.
+
+WebRTC receiver playback is currently **uncalibrated**. Its silence-based end
+heuristic can cut a very late tail. It reports `uncertain`, and the server
+commits no assistant text even if a client claims precise progress. Actual
+speaker continuity is retained. The diagnostic mode retains sample-aligned
+clause history. Calibrated WebRTC history remains required before live AI beta.
+
+The real server could not start in this execution environment because OS
+network-interface discovery is restricted. The native audio-source lifecycle,
+SDK-mocked publication races and actual worklet code pass. A live WebRTC call,
+browser behavior and acoustic cutoff remain unverified here. See
+[docs/validation.md](docs/validation.md) for the exact verification boundary.
+
+## What is implemented
+
+| Part | Current behavior |
+| --- | --- |
+| Room | One human, four stable persona/voice IDs, one audible AI grant |
+| Turn controller | Serial, I/O-free reducer; monotonic generation and turn revision |
+| Cancellation | Local audio-thread hard gate, server task cancellation, final writer fence |
+| Media binding | Unique grant + binding on every diagnostic PCM packet; never reused |
+| WebRTC adapter | One native publication/SID per reply; queue clear, unpublish, late-result cleanup |
+| Browser WebRTC | Immutable per-SID gate; one capture/context; no duplicate PCM control traffic |
+| Late work | Old bind, ready, media, completion, receipt, Stop, and clear cannot revive an old reply |
+| Human input | One continuous mic capture; 250 ms pre-roll; bounded utterance buffer |
+| Routing | Tap, conservative vocatives/lists, invited rounds, continuity, deterministic tie break |
+| Context | Complete aligned clauses supported by conservative playback receipts; no character interpolation |
+| Playback | Completion and drain are separate; captions remain provisional until reconciliation |
+| Failure | Candidate/ready/drain timeouts, bounded queues, fresh room on reconnect |
+| Privacy | Ephemeral input/context; no raw audio or conversation in diagnostics or disk writes |
+| Provider choice | Local fixtures only; policy denies external audio/text and billable fallback by default |
+
+## Checks
+
+```sh
+python -m ruff check services scripts eval
+python -m pytest -q
+npm run typecheck
+npm test
+npm run build
+```
+
+Exercise the real ASGI server and tagged audio stream without a browser:
+
+```sh
+python eval/wire_smoke.py --start-api
+```
+
+This starts a temporary API on port 8000, verifies cancellation, a complete
+handoff/PCM stream, drain reconciliation, and fresh-room cleanup, then stops it.
+Use an unused port 8000 for this command. Its playback receipts are synthetic.
+
+For the real LiveKit integration check, run `python scripts/dev.py --livekit`,
+then in another terminal:
+
+```sh
+python eval/livekit_smoke.py
+```
+
+This runner publishes a synthetic microphone, decodes non-silent Opus replies,
+checks a new SID on handoff, cancellation, continued input and uncertain history.
+It writes `artifacts/livekit-smoke.json`. It can start isolated test services
+with its `--server` executable-path and `--start-api` options. It returns exit
+code 2 and a blocked result when this environment denies server startup.
+It is not a browser or acoustic measurement.
+
+The Python suite covers reducer races, all 12 directed cross-friend handoffs,
+same-friend continuity, interrupted history, microphone prefix retention,
+bounded output, ticket/origin checks, and cleanup. Vitest executes the actual
+AudioWorklet source in a simulated audio environment, including soft duck,
+hard stop, continued capture, and late-media rejection.
+Install the `rtc` extra to include the SDK lifecycle and token tests; without
+that extra those optional modules are skipped.
+
+For the real Chromium smoke test, install its optional dependency:
+
+```sh
+python -m pip install -e ".[browser]"
+python -m playwright install chromium
+```
+
+Start the API and web app, then:
+
+```sh
+python eval/browser_smoke.py
+```
+
+With the configured local LiveKit server running, use
+`python eval/browser_smoke.py --transport livekit` for the same browser checks
+through the WebRTC path. This check remains unverified in this environment.
+
+If Chromium is already installed, set `CHROMIUM_PATH` to its executable. This
+test uses a synthetic microphone and verifies actual browser/worklet behavior;
+it is not an acoustic loopback, accent, speech recognition, or Bluetooth test.
+
+## Structure
+
+```text
+apps/web/                 Five-seat UI, independent media fence, AudioWorklet
+services/api/             Local room creation, single-use tickets, WebSocket boundary
+services/room/            Pure floor reducer, async effects runner, input ring
+services/room/adapters/   Offline fixture adapter, future speech interfaces, policy
+services/room/media/      LiveKit publications, microphone subscription and scoped token settings
+packages/protocol/        Canonical generated JSON Schema
+eval/                     Reducer/race/API/worklet tests and original speech fixtures
+scripts/                  Local launcher, protocol export, offline fixture generation
+docs/                     Implementation decisions and next milestone
+```
+
+`services/room/protocol.py` is the client-event source of truth. After editing it,
+run `npm run protocol` to regenerate the JSON Schema and TypeScript definitions.
+
+## Next milestone
+
+Run the real WebRTC check and desktop browser/loopback acceptance on an unrestricted
+machine, then calibrate receiver-side playback evidence. Connect one resident
+local recognizer, a local dialogue model, and local
+TTS through the existing adapter contracts. Four personas share that inference
+pipeline. Keep the same race suite and add real acoustic measurements before
+tuning toward the 500 ms median goal. Hosted adapters remain a separate explicit
+configuration decision; none is contacted by this build.
+
+See [docs/implementation.md](docs/implementation.md) for the boundaries that the
+next milestone must preserve.
