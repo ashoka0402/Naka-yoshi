@@ -55,7 +55,7 @@ async def lifespan(app: FastAPI):
     rooms.clear()
 
 
-app = FastAPI(title="AI Group Friends · local interruption lab", lifespan=lifespan)
+app = FastAPI(title="Nakayoshi · local interruption lab", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=sorted(ORIGINS),

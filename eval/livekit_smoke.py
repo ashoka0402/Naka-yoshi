@@ -125,7 +125,7 @@ async def exercise():
                         await receive()
                 checks.append("real_opus_microphone_reaches_only_authorized_worker")
 
-                await send("input.commit", {"text": "Mira, test the handoff.", "friend": "mira"})
+                await send("input.commit", {"text": "Kaito, test the handoff.", "friend": "mira"})
                 bound = await until("output.bind")
                 old, sid_a = bound["grant"], bound["payload"]["binding"]
                 await asyncio.wait_for(ready.setdefault(sid_a, asyncio.Event()).wait(), 6)
@@ -141,7 +141,7 @@ async def exercise():
 
                 await send(
                     "input.commit",
-                    {"text": "Wait, Kabir, it was the introduction.", "friend": None},
+                    {"text": "Wait, Shin, it was the introduction.", "friend": None},
                 )
                 bound = await until("output.bind")
                 new, sid_b = bound["grant"], bound["payload"]["binding"]

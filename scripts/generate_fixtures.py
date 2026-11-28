@@ -10,28 +10,28 @@ SPEECH = {
     "mira": (
         "slt",
         [
-            "I am Mira. This is a recorded voice test. You can interrupt me at any time.",
+            "I am Kaito. This is a recorded voice test. You can interrupt me at any time.",
             "Try calling Neha tomorrow. This second sentence must stay out of memory if unheard.",
         ],
     ),
     "kabir": (
         "rms",
         [
-            "I am Kabir. That was a clean handoff. Only one friend should be speaking.",
+            "I am Shin. That was a clean handoff. Only one friend should be speaking.",
             "This is recorded test audio. Say wait, press stop, or invite another friend.",
         ],
     ),
     "anya": (
         "awb",
         [
-            "I am Anya. I have the floor now. The other three friends are listening.",
+            "I am Yuki. I have the floor now. The other three friends are listening.",
             "This is a recorded test. A canceled reply must never come back after I start.",
         ],
     ),
     "rohan": (
         "kal",
         [
-            "I am Rohan. One microphone, four friends, and one voice at a time.",
+            "I am Sakura. One microphone, four friends, and one voice at a time.",
             "This is recorded speech for testing. The real conversation engine comes next.",
         ],
     ),

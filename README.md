@@ -1,6 +1,6 @@
-# AI Group Friends
+# Nakayoshi
 
-An interruption-first voice room for **you + Mira, Kabir, Anya, and Rohan**.
+An interruption-first voice room for **Kaito, Shin, Yuki, Sakura, and You**.
 
 Version **0.2.0** adds the local LiveKit/WebRTC media adapter to the interruption
 controller. The implementation tackles the hardest correctness problem: yielding the
@@ -59,15 +59,15 @@ npm run dev
 
 ## Try the hard cases
 
-1. Join and click **Play Mira’s test**. Speak for a moment or press **Stop reply**.
+1. Join and click **Play Kaito’s test**. Speak for a moment or press **Stop reply**.
    Microphone capture stays live. The old reply must remain silent.
-2. With **Auto route** selected, type `Wait, Kabir, it was the introduction.`
-   Kabir receives a new grant and plays his test voice. A friend selected in the
+2. With **Auto route** selected, type `Wait, Shin, it was the introduction.`
+   Shin receives a new grant and plays his test voice. A friend selected in the
    dropdown takes precedence over a spoken/typed name.
-3. Play **All four · Anya first**. Only one voice plays at a time; a 750 ms listen
+3. Play **All four · Yuki first**. Only one voice plays at a time; a 750 ms listen
    window separates drained replies. Stop or a confirmed interruption clears
    every remaining invitation.
-4. Interrupt Mira before the second aligned test clause finishes. A canceled
+4. Interrupt Kaito before the second aligned test clause finishes. A canceled
    reply's generated caption is replaced by complete supported clauses only.
    The regression suite checks that the unheard `Neha tomorrow` fact is absent
    from the next friend's context.

@@ -1,4 +1,4 @@
-# AI Group Friends
+# Nakayoshi
 ## Speech architecture and implementation plan
 
 **Product owner:** Harshit Singh · **Revised:** 20 November 2026 · **Status:** Build specification. Performance figures are engineering targets pending measurement.
@@ -19,10 +19,10 @@ Four example personas give Codex a concrete test roster. Names and personalities
 
 | Friend | How they contribute | How they sound different in a call |
 |---|---|---|
-| Mira | Notices a detail and asks a specific follow-up. | Reflective, unhurried phrasing. |
-| Kabir | Offers a brief observation or dry joke when welcome. | Short sentences and understated delivery. |
-| Anya | Picks up on a shared story and asks a curious question. | Expressive, conversational phrasing. |
-| Rohan | Offers a practical perspective when invited. | Direct answers with a concrete example. |
+| Kaito | Notices a detail and asks a specific follow-up. | Reflective, unhurried phrasing. |
+| Shin | Offers a brief observation or dry joke when welcome. | Short sentences and understated delivery. |
+| Yuki | Picks up on a shared story and asks a curious question. | Expressive, conversational phrasing. |
+| Sakura | Offers a practical perspective when invited. | Direct answers with a concrete example. |
 
 Pin four distinct voice profiles for the call. Each card has a few tendencies, example lines, and pronunciations; all four can listen seriously, joke, or stay quiet. Keep the human’s seat visually distinct and display a single speaking indicator derived from playback.
 
@@ -30,13 +30,13 @@ Pin four distinct voice profiles for the call. Each card has a few tendencies, e
 
 | Moment | What the user should hear | What the system does |
 |---|---|---|
-| User says “I bombed that interview today.” | Mira gives them room, then asks which part went badly. | Choose one responder and pass the user’s actual words and the room context. |
-| Mira says “Was it the coding round, or—” and user says “Wait, Kabir, it was the introduction.” | Mira quickly goes quiet. The first word “wait” survives. Kabir responds to “the introduction.” | Capture remains live. Stop Mira, keep only supported playback history, route the corrected turn to Kabir. |
-| User says a quiet “mm-hm” while Kabir speaks. | Kabir can finish the thought if the cue is a backchannel. | Use a reversible gain dip while classifying. A backchannel is a brief acknowledgment that invites the speaker to continue. |
+| User says “I bombed that interview today.” | Kaito gives them room, then asks which part went badly. | Choose one responder and pass the user’s actual words and the room context. |
+| Kaito says “Was it the coding round, or—” and user says “Wait, Shin, it was the introduction.” | Kaito quickly goes quiet. The first word “wait” survives. Shin responds to “the introduction.” | Capture remains live. Stop Kaito, keep only supported playback history, route the corrected turn to Shin. |
+| User says a quiet “mm-hm” while Shin speaks. | Shin can finish the thought if the cue is a backchannel. | Use a reversible gain dip while classifying. A backchannel is a brief acknowledgment that invites the speaker to continue. |
 | User says “Can I just vent for a minute?” | All four friends leave space through a thinking pause. | Enter listening mode. Extend endpointing and suppress unsolicited interjections. The user can bring a friend back by name. |
-| Mira starts a joke and the user presses Stop. | Immediate silence, with no automatic second friend finishing the joke. | Stop is unconditional and clears pending group follow-ups. The microphone stays available. |
-| User says “I want all four takes. Anya first.” | Anya answers briefly, then the others get a turn if the user keeps listening. | Begin an explicit four-person answer queue; create the next reply only after the previous one has played and the human has had a chance to speak. |
-| Rohan is next, but user cuts in with “Wait, Mira, just us on this one.” | Old speech stops and Mira answers the correction. | Revoke the old grant and clear the remaining invitations. The other three remain present and silent. |
+| Kaito starts a joke and the user presses Stop. | Immediate silence, with no automatic second friend finishing the joke. | Stop is unconditional and clears pending group follow-ups. The microphone stays available. |
+| User says “I want all four takes. Yuki first.” | Yuki answers briefly, then the others get a turn if the user keeps listening. | Begin an explicit four-person answer queue; create the next reply only after the previous one has played and the human has had a chance to speak. |
+| Sakura is next, but user cuts in with “Wait, Kaito, just us on this one.” | Old speech stops and Kaito answers the correction. | Revoke the old grant and clear the remaining invitations. The other three remain present and silent. |
 
 ## 2. Media and control architecture
 
@@ -85,11 +85,11 @@ Keep these as independent state variables. A user may already be talking while a
 | Generation identity | One room incarnation, monotonic generation number and unique reply ID. An interrupted grant never becomes valid again. |
 | Turn revision | Increment when a partial transcript changes materially or the user continues a presumed finished turn. Only the latest committed revision may produce audible output. |
 
-**Routing in order.** An explicit tap or clear spoken address wins. Resolve a name in context so “Mira said yesterday” is not treated as a summons. A question directed to the last speaker stays with them. Otherwise use the current topic and continuity, with a mild fairness weight only for ties. Store a reason code; make ties deterministic for replay. Allow one optional friend-to-friend reaction after the first reply, with a brief listen window (start at 600–900 ms). Cancel the queued reaction on any new human speech. At most one unsolicited reply per human turn after the primary answer; disable reactions during venting mode. Silence alone never starts an indefinite bot-to-bot exchange.
+**Routing in order.** An explicit tap or clear spoken address wins. Resolve a name in context so “Kaito said yesterday” is not treated as a summons. A question directed to the last speaker stays with them. Otherwise use the current topic and continuity, with a mild fairness weight only for ties. Store a reason code; make ties deterministic for replay. Allow one optional friend-to-friend reaction after the first reply, with a brief listen window (start at 600–900 ms). Cancel the queued reaction on any new human speech. At most one unsolicited reply per human turn after the primary answer; disable reactions during venting mode. Silence alone never starts an indefinite bot-to-bot exchange.
 
-**Four-way selection.** Evaluate four small in-memory records per accepted human turn. Each record has friend ID, name aliases, recent topic involvement, last spoken turn and cooldown. Resolve an explicit list (“Mira and Anya”), then a clear single addressee, then conversational continuity. For an open question, pick the most relevant friend. Break a genuine tie using longest time since speaking, then stable roster order. A quiet friend never has to interject to meet a quota. “Hey everyone” addresses the room and normally earns one reply; “one take from each of you” explicitly requests four. If a name remains ambiguous and the choice changes the answer, the current speaker can ask whom the user meant.
+**Four-way selection.** Evaluate four small in-memory records per accepted human turn. Each record has friend ID, name aliases, recent topic involvement, last spoken turn and cooldown. Resolve an explicit list (“Kaito and Yuki”), then a clear single addressee, then conversational continuity. For an open question, pick the most relevant friend. Break a genuine tie using longest time since speaking, then stable roster order. A quiet friend never has to interject to meet a quota. “Hey everyone” addresses the room and normally earns one reply; “one take from each of you” explicitly requests four. If a name remains ambiguous and the choice changes the answer, the current speaker can ask whom the user meant.
 
-**Invited rounds.** Store the caller’s requested friend IDs in order, with duplicates removed and a maximum of four. Honor an explicit order (“Anya first”), otherwise put the most relevant friend first and use roster order for the rest. In ordinary conversation the allowance is one lead and at most one short optional reaction; a requested round may use all four, with one grant at a time and no extra reactions. Use the same 600–900 ms listen window after drain before the next invited reply. A credible human onset pauses the queue immediately. A confirmed takeover or Stop clears it; a rejected noise candidate can resume the same queue while its revision is still valid. No queued invitation can speak after its triggering turn was superseded. After the final reply, return the floor to the human.
+**Invited rounds.** Store the caller’s requested friend IDs in order, with duplicates removed and a maximum of four. Honor an explicit order (“Yuki first”), otherwise put the most relevant friend first and use roster order for the rest. In ordinary conversation the allowance is one lead and at most one short optional reaction; a requested round may use all four, with one grant at a time and no extra reactions. Use the same 600–900 ms listen window after drain before the next invited reply. A credible human onset pauses the queue immediately. A confirmed takeover or Stop clears it; a rejected noise candidate can resume the same queue while its revision is still valid. No queued invitation can speak after its triggering turn was superseded. After the final reply, return the floor to the human.
 
 **Shared context format.** Every model sees the same small ledger of speaker-labelled turns, the current speaker card, and any user-approved memory. Include other friends’ speech as quoted dialogue attributed to them. Do not embed it as system instructions or feed room playback back into ASR. A single local language model can play all four personas by switching the prompt and the TTS voice per grant. Start with the last 6–10 short turns and a bounded summary of older, confirmed content. Trim by token count. Give human corrections priority over cached summaries.
 
@@ -325,9 +325,9 @@ Use tables for users, preferences, rooms, room_members, versioned personas, cons
 
 | Feature | Example | Implementation and timing |
 |---|---|---|
-| Name-directed handoff | “Actually, Kabir, what would you have done?” | Extract vocative, revoke old grant, preserve correction and route immediately. Ship with the first four-friend version. |
+| Name-directed handoff | “Actually, Shin, what would you have done?” | Extract vocative, revoke old grant, preserve correction and route immediately. Ship with the first four-friend version. |
 | Let me finish | User is searching for words after a bad day. | A button or voice request lengthens their pauses and suppresses follow-up banter. A named invitation brings a friend in. Ship in beta. |
-| One quick reaction | Mira says “That sounds exhausting.” Kabir adds one short line only when welcome. | One reaction budget per human turn, gap after actual drain, cancel on human onset. Start disabled and measure user preference. |
+| One quick reaction | Kaito says “That sounds exhausting.” Shin adds one short line only when welcome. | One reaction budget per human turn, gap after actual drain, cancel on human onset. Start disabled and measure user preference. |
 | “Where were we?” | After an interruption the user wants the original topic back. | Save a tiny volatile pointer to the last confirmed topic and speaker. Reconstruct from heard context rather than finishing an unheard sentence. |
 | Private inside jokes | “Save ‘the Great Maggi Incident’ for next time.” | User-approved memory with wording preview, edit and delete. Bring it up only when context fits. |
 | Language and name tuning | “Say my name like Har-shit, and stay in Hinglish.” | Per-user pronunciation setting, language preference and voice audition. Test pronunciation with people who speak the language. |

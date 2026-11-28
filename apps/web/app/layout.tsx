@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Group Friends · Voice room",
+  title: "Nakayoshi · Voice room",
   description: "A vibrant private voice room for you and four friends.",
 };
 

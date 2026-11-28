@@ -7,7 +7,7 @@
       "voice": "slt",
       "clauses": [
         {
-          "text": "I am Mira. This is a recorded voice test. You can interrupt me at any time.",
+          "text": "I am Kaito. This is a recorded voice test. You can interrupt me at any time.",
           "file": "mira-0.wav"
         },
         {
@@ -20,7 +20,7 @@
       "voice": "rms",
       "clauses": [
         {
-          "text": "I am Kabir. That was a clean handoff. Only one friend should be speaking.",
+          "text": "I am Shin. That was a clean handoff. Only one friend should be speaking.",
           "file": "kabir-0.wav"
         },
         {
@@ -33,7 +33,7 @@
       "voice": "awb",
       "clauses": [
         {
-          "text": "I am Anya. I have the floor now. The other three friends are listening.",
+          "text": "I am Yuki. I have the floor now. The other three friends are listening.",
           "file": "anya-0.wav"
         },
         {
@@ -46,7 +46,7 @@
       "voice": "kal",
       "clauses": [
         {
-          "text": "I am Rohan. One microphone, four friends, and one voice at a time.",
+          "text": "I am Sakura. One microphone, four friends, and one voice at a time.",
           "file": "rohan-0.wav"
         },
         {

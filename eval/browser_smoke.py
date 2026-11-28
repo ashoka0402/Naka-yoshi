@@ -99,18 +99,20 @@ def main():
         try:
             page.goto(args.url)
             page.get_by_label("Audio transport").select_option(args.transport)
-            expect(page.get_by_role("heading", name="Room for you.")).to_be_visible()
+            expect(page.get_by_role("link", name="Nakayoshi home")).to_be_visible()
+            expect(page.locator(".seat h2")).to_have_text(["Kaito", "Shin", "Yuki", "Sakura", "You"])
             page.get_by_label("Experimental mic interruptions").uncheck()
             page.get_by_role("button", name="Join the room").click()
             expect(page.get_by_role("button", name="Mute mic", exact=True)).to_be_visible(
                 timeout=10000
             )
+            expect(page.locator(".seat h2")).to_have_text(["Kaito", "Shin", "Yuki", "Sakura", "You"])
             assert page.evaluate("window.__streams.length") == 1
             assert page.evaluate("window.__contexts.length") == 1
             assert page.locator("audio").count() == 0
             passed("join_with_one_capture_and_one_managed_audio_graph")
 
-            page.get_by_role("button", name="Play Mira’s test").click()
+            page.get_by_role("button", name="Play Kaito’s test").click()
             expect(page.get_by_test_id("seat-mira")).to_have_class(
                 re.compile("speaking"), timeout=5000
             )
@@ -121,7 +123,7 @@ def main():
             passed("stop_during_playback_does_not_restart_old_reply")
 
             page.get_by_label("Typed turn for routing test").fill(
-                "Wait, Kabir, it was the introduction."
+                "Wait, Shin, it was the introduction."
             )
             page.get_by_role("button", name="Send typed test turn").click()
             expect(page.get_by_test_id("seat-kabir")).to_have_class(
@@ -131,7 +133,7 @@ def main():
             expect(page.locator(complete)).to_have_count(1, timeout=16000)
             passed("named_handoff_and_actual_worklet_drain_complete")
 
-            page.get_by_role("button", name="All four · Anya first").click()
+            page.get_by_role("button", name="All four · Yuki first").click()
             expect(page.get_by_test_id("seat-anya")).to_have_class(
                 re.compile("speaking"), timeout=5000
             )

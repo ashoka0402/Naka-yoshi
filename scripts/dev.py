@@ -73,7 +73,7 @@ def main():
             )
         )
         children.append(subprocess.Popen([npm, "run", "dev"], cwd=ROOT, env=environment, **group))
-        print("\nAI Group Friends: http://127.0.0.1:3000\nCtrl+C stops both processes.", flush=True)
+        print("\nNakayoshi: http://127.0.0.1:3000\nCtrl+C stops both processes.", flush=True)
         while all(child.poll() is None for child in children):
             time.sleep(0.25)
     except KeyboardInterrupt:

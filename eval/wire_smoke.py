@@ -34,7 +34,9 @@ async def main():
         ) as ws:
             await ws.send(json.dumps({"type": "authenticate", "token": joined["token"]}))
             snapshot = json.loads(await ws.recv())
-            assert len(snapshot["payload"]["roster"]) == 4
+            assert [p["name"] for p in snapshot["payload"]["roster"]] == [
+                "Kaito", "Shin", "Yuki", "Sakura",
+            ]
             checks.append("authenticated_five_seat_snapshot")
 
             async def send(kind, payload=None, grant=None):
@@ -62,7 +64,7 @@ async def main():
                         assert event["payload"]["speaker"] == friend
                         return event["grant"], event["payload"]["binding"]
 
-            await send("input.commit", {"text": "Mira, test the gate.", "friend": "mira"})
+            await send("input.commit", {"text": "Kaito, test the gate.", "friend": "mira"})
             old, binding = await bound_to("mira")
             await send("output.ready", {"binding": binding}, old)
             packets = 0
@@ -81,7 +83,7 @@ async def main():
             checks.append("live_producer_stop_excludes_unacknowledged_text")
 
             await send(
-                "input.commit", {"text": "Wait, Kabir, it was the introduction.", "friend": None}
+                "input.commit", {"text": "Wait, Shin, it was the introduction.", "friend": None}
             )
             new, binding = await bound_to("kabir")
             assert old != new
@@ -123,7 +125,7 @@ async def main():
                 event = json.loads(await asyncio.wait_for(ws.recv(), 3))
                 if event["type"] == "output.finished" and event["grant"] == new:
                     assert event["payload"]["reason"] == "drained"
-                    assert event["payload"]["heard_text"].startswith("I am Kabir.")
+                    assert event["payload"]["heard_text"].startswith("I am Shin.")
                     break
             checks.append("producer_completion_and_client_drain_reconcile")
             await send("control.end")

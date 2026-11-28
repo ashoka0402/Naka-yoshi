@@ -38,7 +38,7 @@ def test_interrupted_fact_is_not_shared_with_next_friend(d):
     d.room.done(old, 0)  # Inference completed; buffered sound is still playing.
     d.candidate(24_000)
     d.confirm(old)
-    d.start("Wait, Kabir, it was the introduction.")
+    d.start("Wait, Shin, it was the introduction.")
     assert d.room.active.speaker == "kabir"
     context = d.room.context()
     assert any(entry.text == "I hear you." for entry in context)
@@ -100,7 +100,7 @@ def test_late_stop_and_clear_cannot_kill_or_reopen_next_grant(d):
     old = d.start()
     d.candidate()
     d.confirm(old)
-    new = d.start("Anya, what happened?")
+    new = d.start("Yuki, what happened?")
     d.send("interrupt.clear", {"candidate": "candidate"}, old)
     d.send("control.stop", grant=old)
     assert d.room.current(new)
@@ -160,7 +160,7 @@ def test_drain_arriving_before_production_callback_is_reconciled(d):
 
 
 def test_all_four_round_is_serial_and_ordered(d):
-    d.start("I want all four takes. Anya first.", mode="round")
+    d.start("I want all four takes. Yuki first.", mode="round")
     spoken = []
     for i in range(4):
         spoken.append(d.room.active.speaker)
@@ -235,24 +235,24 @@ def test_same_friend_continuation(d, friend):
 
 
 @pytest.mark.parametrize(
-    "text", ["Mira said yesterday that it was fine.", 'He said "Mira, can you help?" yesterday.']
+    "text", ["Kaito said yesterday that it was fine.", 'He said "Kaito, can you help?" yesterday.']
 )
 def test_quoted_and_reported_names_are_not_summons(text):
     assert select_speakers(text, last_speaker="kabir") == (["kabir"], "continuity")
 
 
 def test_explicit_tap_overrides_spoken_name():
-    assert select_speakers("Mira, can you help?", tapped="rohan") == (["rohan"], "tap")
+    assert select_speakers("Kaito, can you help?", tapped="rohan") == (["rohan"], "tap")
 
 
 def test_everyone_is_one_reply_unless_round_requested():
     assert len(select_speakers("Hey everyone, how are you?")[0]) == 1
-    assert select_speakers("Mira and Anya, what do you think?")[0] == ["mira", "anya"]
+    assert select_speakers("Kaito and Yuki, what do you think?")[0] == ["mira", "anya"]
 
 
-def test_japanese_display_names_route_to_the_matching_friend():
-    assert select_speakers("あおい first", mode="round")[0][0] == "anya"
-    assert select_speakers("れん and そら, what do you think?")[0] == ["kabir", "rohan"]
+def test_display_names_route_to_the_matching_friend():
+    assert select_speakers("Yuki first", mode="round")[0][0] == "anya"
+    assert select_speakers("Shin and Sakura, what do you think?")[0] == ["kabir", "rohan"]
 
 
 def test_end_is_final_and_clears_private_ledger(d):

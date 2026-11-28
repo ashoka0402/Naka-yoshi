@@ -15,14 +15,14 @@ class Persona:
 
 
 ROSTER = (
-    Persona("mira", "ひかり", "Thoughtful, notices the small details.", "slt"),
-    Persona("kabir", "れん", "Dry humour, short sentences.", "rms"),
-    Persona("anya", "あおい", "Curious, expressive, follows the story.", "awb"),
-    Persona("rohan", "そら", "Direct, practical, gives a concrete example.", "kal"),
+    Persona("mira", "Kaito", "Thoughtful, notices the small details.", "slt"),
+    Persona("kabir", "Shin", "Dry humour, short sentences.", "rms"),
+    Persona("anya", "Yuki", "Curious, expressive, follows the story.", "awb"),
+    Persona("rohan", "Sakura", "Direct, practical, gives a concrete example.", "kal"),
 )
 IDS = tuple(p.id for p in ROSTER)
-NAMES = {persona.name: persona.id for persona in ROSTER}
-NAME_PATTERN = "|".join((*IDS, *NAMES))
+NAMES = {name: persona.id for persona in ROSTER for name in (persona.id, persona.name.lower())}
+NAME_PATTERN = "|".join(map(re.escape, NAMES))
 
 
 def select_speakers(
@@ -43,20 +43,20 @@ def select_speakers(
     is_round = mode == "round" or everyone
     if tapped:
         return ([tapped] + [p for p in IDS if p != tapped] if is_round else [tapped], "tap")
-    first = re.search(rf"({NAME_PATTERN})\s+first\b", value)
+    first = re.search(rf"\b({NAME_PATTERN})\s+first\b", value)
     if is_round:
-        head: FriendId = (NAMES.get(first.group(1), first.group(1)) if first else last_speaker or IDS[0])  # type: ignore
+        head = NAMES[first.group(1)] if first else last_speaker or IDS[0]
         return [head] + [p for p in IDS if p != head], "invited_round"
-    pair = re.search(rf"({NAME_PATTERN})\s+and\s+({NAME_PATTERN})", value)
+    pair = re.search(rf"\b({NAME_PATTERN})\s+and\s+({NAME_PATTERN})\b", value)
     if pair and not re.search(r"\b(said|told|were|are|met|yesterday)\b", value):
-        return list(dict.fromkeys(NAMES.get(name, name) for name in pair.groups())), "explicit_list"  # type: ignore
-    for persona in ROSTER:
-        vocative = rf"(?:^|\b(?:hey|wait|actually|ruko|okay)\s*[,!:]?\s*)(?:{persona.id}|{persona.name})"
-        addressed = re.search(
-            vocative + r"(?:\s*[,!?:]|\s+(?:can|could|what|tell|please)\b)", value
-        )
-        if addressed:
-            return [persona.id], "vocative"
+        return list(dict.fromkeys(NAMES[name] for name in pair.groups())), "explicit_list"
+    addressed = re.search(
+        rf"(?:^|\b(?:hey|wait|actually|ruko|okay)\s*[,!:]?\s*)({NAME_PATTERN})"
+        r"(?:\s*[,!?:]|\s+(?:can|could|what|tell|please)\b)",
+        value,
+    )
+    if addressed:
+        return [NAMES[addressed.group(1)]], "vocative"
     if last_speaker:
         return [last_speaker], "continuity"
     spoken = last_spoken or {}

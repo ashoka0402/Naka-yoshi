@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { RoomSession, type Bubble, type FriendId, type Persona, type Snapshot, type Trace } from "@/lib/session";
 
 const DEFAULTS: Persona[] = [
-  { id: "mira", name: "ひかり", description: "Notices the little things", voice: "slt" },
-  { id: "kabir", name: "れん", description: "A little dry humour", voice: "rms" },
-  { id: "anya", name: "あおい", description: "Always one more question", voice: "awb" },
-  { id: "rohan", name: "そら", description: "Keeps things grounded", voice: "kal" },
+  { id: "mira", name: "Kaito", description: "Notices the little things", voice: "slt" },
+  { id: "kabir", name: "Shin", description: "A little dry humour", voice: "rms" },
+  { id: "anya", name: "Yuki", description: "Always one more question", voice: "awb" },
+  { id: "rohan", name: "Sakura", description: "Keeps things grounded", voice: "kal" },
 ];
 
 function Icon({ name }: { name: "mic" | "stop" | "leave" | "arrow" | "wave" }) {
@@ -86,7 +86,7 @@ export default function Home() {
 
   return <main>
     <header className="topbar">
-      <a className="brand" href="/" aria-label="Group Friends home"><span className="brand-mark"><span/></span> group friends<span className="alpha">VOICE ROOM</span></a>
+      <a className="brand" href="/" aria-label="Nakayoshi home"><span className="brand-mark"><span/></span>Nakayoshi<span className="alpha">VOICE ROOM</span></a>
       <span className="local"><span/>Local session · no paid APIs</span>
     </header>
 
@@ -140,7 +140,7 @@ export default function Home() {
     <section className="lab" aria-label="Diagnostic controls">
       <div className="lab-copy"><span className="tag">WORKING PROTOTYPE</span><h2>First, learn to listen.</h2><p>This build tests interruptions, handoffs, and shared history with four prerecorded voices. Live speech recognition and replies come next.</p></div>
       <div className="lab-actions">
-        <div className="test-buttons"><button disabled={!connected} onClick={() => session.current?.commit("ひかり, let us test an interruption.", "mira")}>Play ひかり’s test</button><button disabled={!connected} onClick={() => { setTarget(null); session.current?.commit("I want all four takes. あおい first.", null, "round"); }}>All four · あおい first</button></div>
+        <div className="test-buttons"><button disabled={!connected} onClick={() => session.current?.commit("Kaito, let us test an interruption.", "mira")}>Play Kaito’s test</button><button disabled={!connected} onClick={() => { setTarget(null); session.current?.commit("I want all four takes. Yuki first.", null, "round"); }}>All four · Yuki first</button></div>
         <label className="vad-option"><input type="checkbox" checked={vad} onChange={(e) => { setVad(e.target.checked); session.current?.setVad(e.target.checked); }}/><span>Experimental mic interruptions <small>Use headphones. Energy detection can mistake a cough for speech.</small></span></label>
       </div>
     </section>
@@ -152,7 +152,7 @@ export default function Home() {
           <option value="auto">Auto route</option>{roster.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <input value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} disabled={!connected}
-          placeholder="Try: Wait, れん, it was the introduction." aria-label="Typed turn for routing test"/>
+          placeholder="Try: Wait, Shin, it was the introduction." aria-label="Typed turn for routing test"/>
         <button disabled={!connected || !text.trim()} type="submit" aria-label="Send typed test turn"><Icon name="arrow"/></button>
       </form>
       <div className="captions" aria-live="polite">
