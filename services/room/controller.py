@@ -67,6 +67,7 @@ class RoomController:
     """Call handle/tick/internal methods from exactly one event-loop thread."""
 
     def __init__(self, room: str, incarnation: str, *, listen_window: float = 0.75):
+        self.profile = "local_fixture"
         self.room = room
         self.incarnation = incarnation
         self.listen_window = listen_window
@@ -102,7 +103,7 @@ class RoomController:
             "pending": list(self.invitations),
             "muted": self.muted,
             "ended": self.ended,
-            "profile": "local_fixture",
+            "profile": self.profile,
         }
 
     def context(self) -> tuple[LedgerEntry, ...]:
@@ -204,20 +205,7 @@ class RoomController:
             if not p.text.strip():
                 self._emit("diagnostic", code="empty_turn")
                 return self._take()
-            self._invalidate("superseded")
-            self.revision += 1
-            self.ledger.append(LedgerEntry("human", "you", p.text.strip(), self.revision))
-            speakers, reason = select_speakers(
-                p.text,
-                tapped=p.friend,
-                mode=p.mode,
-                last_speaker=self.last_speaker,
-                last_spoken=self.last_spoken,
-            )
-            self.invitations.extend(speakers)
-            self._emit("routing.selected", speakers=speakers, reason=reason)
-            self._grant_next(now)
-
+            self._commit_human(p.text, now, tapped=p.friend, mode=p.mode)
         elif kind == "control.end":
             self._invalidate("leave")
             self.ended = True
@@ -285,6 +273,27 @@ class RoomController:
                 r.drained = True
                 self._try_drain(now)
 
+        self._emit("room.state", **self.snapshot())
+        return self._take()
+
+    def _commit_human(self, text, now, *, tapped=None, mode="direct", evidence="typed"):
+        self._invalidate("superseded")
+        self.revision += 1
+        self.ledger.append(LedgerEntry("human", "you", text.strip(), self.revision, evidence=evidence))
+        speakers, reason = select_speakers(
+            text, tapped=tapped, mode=mode, last_speaker=self.last_speaker,
+            last_spoken=self.last_spoken,
+        )
+        self.invitations.extend(speakers)
+        self._emit("routing.selected", speakers=speakers, reason=reason)
+        self._grant_next(now)
+
+    def commit_recognized(self, text: str, revision: int, now: float) -> list[Effect]:
+        if self.ended or self.muted or self.candidate or self.revision != revision:
+            return []
+        if not text.strip():
+            return []
+        self._commit_human(text[:2000], now, evidence="recognized")
         self._emit("room.state", **self.snapshot())
         return self._take()
 

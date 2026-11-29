@@ -7,7 +7,7 @@ export type Persona = { id: FriendId; name: string; description: string; voice: 
 export type Snapshot = {
   room: string; incarnation: string; revision: number; roster: Persona[];
   active: { grant: string; speaker: FriendId; binding: string | null; ready: boolean } | null;
-  pending: FriendId[]; muted: boolean; ended: boolean; profile: "local_fixture";
+  pending: FriendId[]; muted: boolean; ended: boolean; profile: "local_fixture" | "local_pipeline";
 };
 export type Trace = { ms: number; code: string };
 export type Bubble = {
@@ -53,7 +53,7 @@ export class RoomSession {
   private captions = new Map<string, string>();
   private visibility = () => { if (document.hidden) this.leave("The tab was hidden. Rejoin when ready."); };
 
-  constructor(private callbacks: Callbacks, private transport: "diagnostic" | "livekit" = "diagnostic") {}
+  constructor(private callbacks: Callbacks, private transport: "diagnostic" | "livekit" = "diagnostic", private profile: "local_fixture" | "local_pipeline" = "local_fixture") {}
 
   private trace(code: string) {
     this.callbacks.trace({ ms: Math.round(performance.now() - this.started), code });
@@ -89,7 +89,7 @@ export class RoomSession {
       this.source.connect(this.node); // Worklet observes mic; it never mixes mic into output.
       const response = await fetch(`${API}/v1/rooms`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request_id: crypto.randomUUID(), profile: "local_fixture", transport: this.transport }),
+        body: JSON.stringify({ request_id: crypto.randomUUID(), profile: this.profile, transport: this.transport }),
         signal: AbortSignal.timeout(6000),
       });
       if (!response.ok) throw new Error(response.status === 409

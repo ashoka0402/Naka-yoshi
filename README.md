@@ -9,10 +9,9 @@ of the shared conversation. It includes a runnable Next.js call room, a FastAPI
 worker, four distinct offline voice fixtures, and deterministic race tests.
 Choose diagnostic PCM or WebRTC before Join. Both retain the same floor rules.
 
-**This is a diagnostic prototype.** The voices play original prerecorded test
+**The default profile is a diagnostic prototype.** The voices play original prerecorded test
 lines. Typed turns exercise routing. Microphone input exercises capture and
-interruption detection; it is **not transcribed**. There is no live language
-model, hosted voice integration, or measured 500 ms conversational reply claim.
+interruption detection; it is **not transcribed**. The optional local pipeline below adds experimental live inference; there is no hosted integration or measured 500 ms conversational reply claim.
 
 ## Run locally
 
@@ -56,6 +55,30 @@ If you prefer two terminals, run these from the project root:
 python -m uvicorn services.api.app:app --host 127.0.0.1 --port 8000 --no-access-log
 npm run dev
 ```
+
+## Optional experimental local AI profile
+
+Install the optional dependencies with `python -m pip install -e ".[dev,local]"`.
+Separately obtain a local multilingual faster-whisper CTranslate2 directory,
+an instruct GGUF with a compatible chat template, and four Piper ONNX voices
+with their adjacent ONNX JSON configs. Choose voices whose language supports
+the intended conversation; Hindi/English switching is not validated.
+
+Export the six `NAKAYOSHI_*` model paths shown in `.env.example` in the API
+process environment (the example file is not automatically loaded). Start
+the app normally and select **Local AI conversation** before joining.
+Only diagnostic PCM transport is enabled for this profile. The first inference
+loads models into process memory; subsequent turns reuse them. Typed input
+and confirmed microphone speech followed by roughly 500 ms of quiet can
+trigger a reply. The detector is experimental and is not a validated VAD.
+Use headphones. Missing models or inference errors never fall back to paid APIs.
+
+The model receives only the bounded shared ledger. A single native inference
+slot prevents overlapping model jobs; cancellation fences stale results but
+cannot immediately interrupt a running native call. A whole synthesized reply
+is conservatively treated as one alignment unit, so partial replies do not
+enter the ledger. Model availability, native dependencies, real voice quality,
+accent handling, and latency have not been verified in this environment.
 
 ## Try the hard cases
 

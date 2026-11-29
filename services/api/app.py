@@ -23,7 +23,7 @@ MAX_ROOMS = 1
 
 class CreateRoom(Strict):
     request_id: str = Field(min_length=16, max_length=80)
-    profile: Literal["local_fixture"] = "local_fixture"
+    profile: Literal["local_fixture", "local_pipeline"] = "local_fixture"
     transport: Literal["diagnostic", "livekit"] = "diagnostic"
 
 
@@ -39,11 +39,13 @@ class Session:
     created: float
     transport: str = "diagnostic"
     media_config: MediaConfig | None = None
+    pipeline: object | None = None
     used: bool = False
     runtime: RoomRuntime | None = None
 
 
 rooms: dict[str, Session] = {}
+local_pipeline = None
 
 
 @asynccontextmanager
@@ -81,6 +83,9 @@ async def health():
 async def create_room(body: CreateRoom, request: Request):
     if request.headers.get("origin") not in ORIGINS | {None}:
         raise HTTPException(403, "origin_not_allowed")
+    global local_pipeline
+    if body.profile == "local_pipeline" and body.transport != "diagnostic":
+        raise HTTPException(422, "local_pipeline_requires_diagnostic_transport")
     media_config = None
     if body.transport == "livekit":
         try:
@@ -95,11 +100,21 @@ async def create_room(body: CreateRoom, request: Request):
             rooms.pop(room)
     for session in rooms.values():
         if session.request_id == body.request_id and not session.used:
-            if session.transport != body.transport:
+            if session.transport != body.transport or session.controller.profile != body.profile:
                 raise HTTPException(409, "request_transport_conflict")
             return join_response(session)
     if len(rooms) >= MAX_ROOMS:
         raise HTTPException(409, "one_local_room_at_a_time")
+    pipeline = None
+    if body.profile == "local_pipeline":
+        try:
+            from services.room.adapters.local import LocalPipeline
+
+            if local_pipeline is None:
+                local_pipeline = LocalPipeline()
+            pipeline = local_pipeline
+        except (ValueError, ImportError) as error:
+            raise HTTPException(503, "local_pipeline_not_configured") from error
     room, incarnation = secrets.token_urlsafe(18), secrets.token_urlsafe(12)
     session = Session(
         RoomController(room, incarnation),
@@ -108,7 +123,9 @@ async def create_room(body: CreateRoom, request: Request):
         now,
         body.transport,
         media_config,
+        pipeline,
     )
+    session.controller.profile = body.profile
     rooms[room] = session
     return join_response(session)
 
@@ -119,7 +136,7 @@ def join_response(session: Session) -> dict:
         "room": c.room,
         "incarnation": c.incarnation,
         "token": session.token,
-        "profile": "local_fixture",
+        "profile": c.profile,
         "transport": session.transport,
     }
     if session.media_config:
@@ -166,7 +183,7 @@ async def room_stream(websocket: WebSocket, room: str):
 
             runtime = LiveKitRuntime(session.controller, websocket, session.media_config)
         else:
-            runtime = RoomRuntime(session.controller, websocket)
+            runtime = RoomRuntime(session.controller, websocket, session.pipeline)
         session.runtime = runtime
         await runtime.start()
         while not runtime.closed:
@@ -187,7 +204,7 @@ async def room_stream(websocket: WebSocket, room: str):
                     await websocket.close(code=1009, reason="invalid_mic_frame")
                     break
                 if not session.controller.muted:
-                    runtime.input.push(pcm)
+                    runtime.push_input(pcm)
                 continue
             raw = incoming.get("text", "")
             if len(raw) > 8192:

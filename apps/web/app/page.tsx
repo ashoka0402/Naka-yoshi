@@ -45,6 +45,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [diagnostics, setDiagnostics] = useState(false);
   const [transport, setTransport] = useState<"diagnostic" | "livekit">("diagnostic");
+  const [profile, setProfile] = useState<"local_fixture" | "local_pipeline">("local_fixture");
   const connected = status === "connected";
 
   useEffect(() => () => session.current?.leave(), []);
@@ -65,7 +66,7 @@ export default function Home() {
         setStatus("idle"); setSnapshot(null); session.current = null;
         if (reason) setError(reason);
       },
-    }, transport);
+    }, transport, profile);
     session.current = room;
     try { await room.join(); setStatus("connected"); room.setVad(vad); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not join the local room."); }
@@ -121,10 +122,20 @@ export default function Home() {
           : "A little less typing. A little more being heard."}
       </div>
       <div className="controls">
+        {!connected && <select className="transport-select" aria-label="Inference profile"
+          value={profile} disabled={status === "joining"}
+          onChange={(e) => {
+            const value = e.target.value as "local_fixture" | "local_pipeline";
+            setProfile(value);
+            if (value === "local_pipeline") setTransport("diagnostic");
+          }}>
+          <option value="local_fixture">Offline test voices</option>
+          <option value="local_pipeline">Local AI conversation</option>
+        </select>}
         {!connected && <select className="transport-select" aria-label="Audio transport"
           value={transport} disabled={status === "joining"}
           onChange={(e) => setTransport(e.target.value as "diagnostic" | "livekit")}>
-          <option value="diagnostic">Diagnostic audio</option><option value="livekit">WebRTC · local LiveKit</option>
+          <option value="diagnostic">Diagnostic audio</option><option value="livekit" disabled={profile === "local_pipeline"}>WebRTC · local LiveKit</option>
         </select>}
         {!connected ? <button className="join primary" onClick={join} disabled={status === "joining"}>
           <Icon name="mic"/>{status === "joining" ? "Opening your room…" : "Join the room"}<Icon name="arrow"/></button>
@@ -138,7 +149,7 @@ export default function Home() {
     {error && <div className="error" role="alert">{error}</div>}
 
     <section className="lab" aria-label="Diagnostic controls">
-      <div className="lab-copy"><span className="tag">WORKING PROTOTYPE</span><h2>First, learn to listen.</h2><p>This build tests interruptions, handoffs, and shared history with four prerecorded voices. Live speech recognition and replies come next.</p></div>
+      <div className="lab-copy"><span className="tag">WORKING PROTOTYPE</span><h2>First, learn to listen.</h2><p>{profile === "local_pipeline" ? "Speak with experimental endpointing or type a message. Local models must be configured; use headphones." : "Test interruptions, handoffs, and shared history with four prerecorded voices."}</p></div>
       <div className="lab-actions">
         <div className="test-buttons"><button disabled={!connected} onClick={() => session.current?.commit("Kaito, let us test an interruption.", "mira")}>Play Kaito’s test</button><button disabled={!connected} onClick={() => { setTarget(null); session.current?.commit("I want all four takes. Yuki first.", null, "round"); }}>All four · Yuki first</button></div>
         <label className="vad-option"><input type="checkbox" checked={vad} onChange={(e) => { setVad(e.target.checked); session.current?.setVad(e.target.checked); }}/><span>Experimental mic interruptions <small>Use headphones. Energy detection can mistake a cough for speech.</small></span></label>
@@ -165,6 +176,6 @@ export default function Home() {
     </section>
 
     <footer><span>One human. Four friends. One voice at a time.</span><button onClick={() => setDiagnostics(!diagnostics)} aria-expanded={diagnostics}>Timing trace {diagnostics ? "−" : "+"}</button></footer>
-    {diagnostics && <section className="diagnostics"><p>Browser event timings. These do not measure acoustic silence or prove a 500 ms reply gap.</p><div className="trace-stats"><span>Profile <strong>local_fixture</strong></span><span>Revision <strong>{snapshot?.revision || 0}</strong></span><span>Queued friends <strong>{snapshot?.pending.length || 0}</strong></span></div><ol>{traces.map((trace, i) => <li key={i}><time>{trace.ms} ms</time><code>{trace.code}</code></li>)}</ol></section>}
+    {diagnostics && <section className="diagnostics"><p>Browser event timings. These do not measure acoustic silence or prove a 500 ms reply gap.</p><div className="trace-stats"><span>Profile <strong>{snapshot?.profile || profile}</strong></span><span>Revision <strong>{snapshot?.revision || 0}</strong></span><span>Queued friends <strong>{snapshot?.pending.length || 0}</strong></span></div><ol>{traces.map((trace, i) => <li key={i}><time>{trace.ms} ms</time><code>{trace.code}</code></li>)}</ol></section>}
   </main>;
 }

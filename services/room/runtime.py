@@ -6,6 +6,7 @@ browser's independent gate. Queues are bounded; slow consumers fail closed.
 """
 
 import asyncio
+import math
 import json
 import struct
 import time
@@ -34,10 +35,14 @@ class SlowConsumer(RuntimeError):
 
 
 class RoomRuntime:
-    def __init__(self, controller: RoomController, websocket: WebSocket):
+    def __init__(self, controller: RoomController, websocket: WebSocket, pipeline=None):
         self.controller = controller
         self.websocket = websocket
         self.input = InputBuffer()
+        self.pipeline = pipeline
+        self.recognition_task: asyncio.Task | None = None
+        self.confirmed_input = False
+        self.quiet_samples = 0
         self.outbox: asyncio.Queue[Outbound] = asyncio.Queue(maxsize=12)
         self.producers: dict[str, asyncio.Task] = {}
         self.all_producers: set[asyncio.Task] = set()
@@ -108,16 +113,73 @@ class RoomRuntime:
         else:
             self.floor_open.set()
         if event.type == "interrupt.candidate" and self.controller.candidate is not previous:
+            if self.pipeline:
+                self.reset_recognition()
             self.input.onset()
-        if event.type == "input.commit":
-            self.input.clear_turn()
+        if self.pipeline and event.type == "interrupt.confirm" and previous is not None:
+            if self.controller.revision == previous.revision + 1:
+                self.confirmed_input = True
+                self.quiet_samples = 0
+        if self.pipeline and event.type == "interrupt.clear" and previous is not None:
+            if self.controller.candidate is None:
+                self.reset_recognition()
+        if event.type in {"input.commit", "control.stop", "control.end"}:
+            if self.pipeline:
+                self.reset_recognition()
+            elif event.type == "input.commit":
+                self.input.clear_turn()
+        if event.type == "control.mute" and self.controller.muted and self.pipeline:
+            self.reset_recognition()
         self.apply(effects)
+
+    def reset_recognition(self):
+        if self.recognition_task:
+            self.recognition_task.cancel()
+            self.recognition_task = None
+        self.confirmed_input = False
+        self.quiet_samples = 0
+        self.input.clear_turn()
+
+    def push_input(self, pcm: bytes):
+        self.input.push(pcm)
+        if not self.pipeline or not self.confirmed_input:
+            return
+        # Experimental endpointing, independent of continuous capture.
+        samples = struct.unpack(f"<{len(pcm) // 2}h", pcm)
+        rms = math.sqrt(sum(s * s for s in samples) / max(1, len(samples)))
+        self.quiet_samples = self.quiet_samples + len(samples) if rms < 500 else 0
+        if self.input.overflowed:
+            self.reset_recognition()
+            self.event("diagnostic", {"code": "utterance_too_long"})
+        elif self.quiet_samples >= SAMPLE_RATE * 0.5 and self.input.utterance:
+            audio = bytes(self.input.utterance)
+            self.reset_recognition()
+            self.recognition_task = asyncio.create_task(
+                self.recognize(audio, self.controller.revision)
+            )
+
+    async def recognize(self, audio, revision):
+        try:
+            text = await self.pipeline.recognize(audio)
+            if not self.closed:
+                self.apply(self.controller.commit_recognized(text, revision, time.monotonic()))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            if not self.closed:
+                self.event("diagnostic", {"code": "recognition_failed"})
+        finally:
+            if self.recognition_task is asyncio.current_task():
+                self.recognition_task = None
 
     async def produce(self, grant: str, speaker: str, ready: asyncio.Event) -> None:
         started = time.monotonic()
         try:
             # Loading is bounded, local, and cached. Keep even first disk I/O off the loop.
-            clauses = await asyncio.to_thread(load_fixture, speaker)
+            clauses = (
+                await self.pipeline.reply(self.controller.context(), speaker)
+                if self.pipeline else await asyncio.to_thread(load_fixture, speaker)
+            )
             if not self.controller.current(grant):
                 return
             binding = await asyncio.wait_for(self.prepare_media(grant), timeout=5)
@@ -158,7 +220,7 @@ class RoomRuntime:
                 self.apply(self.controller.done(grant, time.monotonic()))
                 self.timings.append(
                     {
-                        "code": "fixture_production_done",
+                        "code": "pipeline_production_done" if self.pipeline else "fixture_production_done",
                         "duration_ms": round((time.monotonic() - started) * 1000),
                     }
                 )
@@ -228,6 +290,9 @@ class RoomRuntime:
         self.controller.ended = True
         self.controller.ledger.clear()
         tasks = list(self.all_producers) + self.background
+        if self.recognition_task:
+            tasks.append(self.recognition_task)
+        self.reset_recognition()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

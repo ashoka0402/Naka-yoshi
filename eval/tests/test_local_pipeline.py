@@ -1,0 +1,54 @@
+"""Model-free regression tests for the optional local turn path."""
+import asyncio
+
+from services.room.runtime import RoomRuntime
+
+
+class FakePipeline:
+    async def recognize(self, audio):
+        assert audio
+        return "Shin, hello"
+
+
+async def test_confirmed_utterance_routes_without_client_sequence(d):
+    runtime = RoomRuntime(d.room, None, FakePipeline())
+    runtime.push_input(b"\x10\x10" * 480)
+    runtime.dispatch(d.event("interrupt.candidate", {
+        "candidate": "speech", "input_sample": 0, "played_samples": 0,
+    }))
+    runtime.dispatch(d.event("interrupt.confirm", {
+        "candidate": "speech", "reason": "sustained_speech",
+    }))
+    for _ in range(25):
+        runtime.push_input(bytes(960))
+    task = runtime.recognition_task
+    assert task is not None
+    await task
+    assert d.room.context()[-1].evidence == "recognized"
+    assert d.room.active.speaker == "kabir"
+    await runtime.close()
+
+
+async def test_stop_rejects_late_recognition(d):
+    gate = asyncio.Event()
+
+    class Delayed:
+        async def recognize(self, audio):
+            await gate.wait()
+            return "late"
+
+    runtime = RoomRuntime(d.room, None, Delayed())
+    runtime.recognition_task = asyncio.create_task(runtime.recognize(b"audio", 0))
+    await asyncio.sleep(0)
+    task = runtime.recognition_task
+    runtime.dispatch(d.event("control.stop"))
+    gate.set()
+    await asyncio.gather(task, return_exceptions=True)
+    assert not d.room.context()
+    await runtime.close()
+
+
+def test_recognized_revision_is_fenced(d):
+    d.start()
+    assert not d.room.commit_recognized("stale", 0, 0)
+    assert d.room.context()[-1].text == "Mira, can we talk?"
