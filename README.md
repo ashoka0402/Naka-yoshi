@@ -78,9 +78,13 @@ Use headphones. Missing models or inference errors never fall back to paid APIs.
 
 The model receives only the bounded shared ledger. A single native inference
 slot prevents overlapping model jobs; cancellation fences stale results but
-cannot immediately interrupt a running native call. A whole synthesized reply
-is conservatively treated as one alignment unit, so partial replies do not
-enter the ledger. Model availability, native dependencies, real voice quality,
+cannot immediately interrupt a running native call. LLM tokens are streamed
+into complete sentences (including Hindi danda boundaries), and each sentence
+is synthesized separately. A bounded one-item handoff queue allows the next
+sentence to be generated during playback. Stop/Leave closes the stream and
+discards pending sentences; the native inference slot remains occupied until
+the worker exits. Only complete independently synthesized sentences supported
+by playback receipts enter the ledger. Model availability, native dependencies, real voice quality,
 accent handling, and latency have not been verified in this environment.
 
 ### Validate actual local inference
@@ -96,7 +100,8 @@ checks word error rate, generates a real dialogue response and synthesizes
 audio for each of the four personas. It exits nonzero on missing dependencies,
 missing weights, inference errors or failed checks and writes a fresh report
 to `artifacts/local-inference-smoke.json`. It reports model warmup, recognition,
-combined dialogue/synthesis wall time and generated audio duration; these are
+first synthesized sentence, combined dialogue/synthesis wall time and generated
+audio duration; these are
 not live microphone or end-to-end acoustic latency measurements. It does not
 validate Hinglish, subjective voice quality, or cancellation inside native calls.
 Hosted CI does not execute this runner without model weights.

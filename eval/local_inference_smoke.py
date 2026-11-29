@@ -1,16 +1,19 @@
 """Exercise actual resident STT, LLM and TTS models. No provider stubs or fallbacks."""
+
 import argparse
 import asyncio
 import json
 import re
 import sys
 import time
+from contextlib import aclosing
 from pathlib import Path
 
 from services.room.adapters.fixture import load_fixture
 from services.room.adapters.local import LocalPipeline
 from services.room.controller import SAMPLE_RATE, LedgerEntry
 from services.room.routing import ROSTER
+
 
 def words(text):
     return re.findall(r"\w+", text.casefold())
@@ -47,23 +50,30 @@ async def exercise(report):
         require(wer <= 0.5, "recognition_word_error_rate_exceeded")
         context = (LedgerEntry("human", "you", transcript, 1, evidence="recognized"),)
         started = time.perf_counter()
-        clauses = await pipeline.reply(context, persona.id)
-        reply_ms = round((time.perf_counter() - started) * 1000)
-        require(bool(clauses), "missing_speech")
         samples = 0
-        for clause in clauses:
-            require(bool(clause.text.strip()), "empty_model_text")
-            require(clause.voice == persona.name, "wrong_voice")
-            require(clause.sample_rate == SAMPLE_RATE, "wrong_sample_rate")
-            require(len(clause.pcm16) % 2 == 0, "invalid_pcm")
-            require(any(clause.pcm16), "silent_pcm")
-            samples += len(clause.pcm16) // 2
+        count = 0
+        first_clause_ms = None
+        async with aclosing(pipeline.stream_reply(context, persona.id)) as stream:
+            async for clause in stream:
+                if first_clause_ms is None:
+                    first_clause_ms = round((time.perf_counter() - started) * 1000)
+                require(bool(clause.text.strip()), "empty_model_text")
+                require(clause.voice == persona.name, "wrong_voice")
+                require(clause.sample_rate == SAMPLE_RATE, "wrong_sample_rate")
+                require(len(clause.pcm16) % 2 == 0, "invalid_pcm")
+                require(any(clause.pcm16), "silent_pcm")
+                samples += len(clause.pcm16) // 2
+                count += 1
+        reply_ms = round((time.perf_counter() - started) * 1000)
+        require(count > 0, "missing_speech")
         require(samples >= SAMPLE_RATE // 10, "speech_too_short")
         report["checks"].append({
             "speaker": persona.name,
             "stt_ms": stt_ms,
             "word_error_rate": round(wer, 3),
+            "first_clause_ms": first_clause_ms,
             "dialogue_and_tts_ms": reply_ms,
+            "clauses": count,
             "audio_ms": round(samples / SAMPLE_RATE * 1000),
         })
 

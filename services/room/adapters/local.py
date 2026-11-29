@@ -4,12 +4,23 @@ import asyncio
 import importlib.util
 import io
 import os
+import queue
+import re
+import threading
 import wave
 from pathlib import Path
 
 from ..controller import SAMPLE_RATE
 from ..routing import ROSTER
 from .contracts import ProcessingPolicy, SpeechClause
+
+
+def take_sentence(buffer: str) -> tuple[str, str]:
+    """Only release a sentence after a following whitespace boundary."""
+    match = re.search(r"[.!?।]+\s+", buffer)
+    if match:
+        return buffer[:match.end()].strip(), buffer[match.end():]
+    return "", buffer
 
 
 class LocalPipeline:
@@ -85,12 +96,46 @@ class LocalPipeline:
         return " ".join(s.text.strip() for s in segments).strip()[:2000]
 
     async def reply(self, context, speaker):
-        return await self._run(self._reply, context, speaker)
+        return tuple([clause async for clause in self.stream_reply(context, speaker)])
 
-    def _reply(self, context, speaker):
-        import numpy as np
+    async def stream_reply(self, context, speaker):
+        """One bounded native producer; cancellation never releases its slot early."""
+        await self.lock.acquire()
+        stop = threading.Event()
+        output = queue.Queue(maxsize=1)
+        task = asyncio.create_task(
+            asyncio.to_thread(self._stream_worker, context, speaker, stop, output)
+        )
 
+        def release(done):
+            self.lock.release()
+            if not done.cancelled():
+                done.exception()
+
+        task.add_done_callback(release)
+        try:
+            while True:
+                try:
+                    clause = output.get_nowait()
+                except queue.Empty:
+                    if task.done():
+                        await task
+                        # A producer can publish between get_nowait and task.done().
+                        if output.empty():
+                            break
+                        continue
+                    await asyncio.sleep(0.01)
+                else:
+                    yield clause
+        finally:
+            stop.set()
+
+    def _stream_worker(self, context, speaker, stop, output):
+        if stop.is_set():
+            return
         _, llm, voices = self._load()
+        if stop.is_set():
+            return
         persona = next(p for p in ROSTER if p.id == speaker)
         messages = [{"role": "system", "content":
                      f"You are {persona.name}, an AI friend. {persona.description} "
@@ -100,13 +145,53 @@ class LocalPipeline:
             name = next((p.name for p in ROSTER if p.id == item.speaker), item.speaker)
             # Keep other friends' statements labelled, not attributed to this persona.
             messages.append({"role": "user", "content": f"{name}: {item.text[:500]}"})
-        result = llm.create_chat_completion(messages=messages, max_tokens=96, temperature=0.7)
-        text = (result["choices"][0]["message"]["content"] or "").strip()[:500]
-        if not text:
-            raise ValueError("empty_dialogue")
+        stream = llm.create_chat_completion(
+            messages=messages, max_tokens=96, temperature=0.7, stream=True
+        )
+        pending = ""
+        count = 0
+
+        def publish(text):
+            if not text or stop.is_set():
+                return False
+            clause = self._synthesize(text, voices[speaker], persona.name)
+            while not stop.is_set():
+                try:
+                    output.put(clause, timeout=0.05)
+                    return True
+                except queue.Full:
+                    continue
+            return False
+
+        try:
+            for chunk in stream:
+                if stop.is_set():
+                    return
+                pending += chunk["choices"][0]["delta"].get("content") or ""
+                # Token cap bounds generation; character cap bounds synthesis.
+                if len(pending) > 500:
+                    raise ValueError("dialogue_sentence_too_long")
+                while True:
+                    sentence, pending = take_sentence(pending)
+                    if not sentence:
+                        break
+                    if not publish(sentence):
+                        return
+                    count += 1
+            if pending.strip() and publish(pending.strip()):
+                count += 1
+            if not count and not stop.is_set():
+                raise ValueError("empty_dialogue")
+        finally:
+            stream.close()
+
+    @staticmethod
+    def _synthesize(text, voice, name):
+        import numpy as np
+
         buffer = io.BytesIO()
         with wave.open(buffer, "wb") as wav:
-            voices[speaker].synthesize_wav(text, wav)
+            voice.synthesize_wav(text, wav)
         buffer.seek(0)
         with wave.open(buffer, "rb") as wav:
             if wav.getnchannels() != 1 or wav.getsampwidth() != 2:
@@ -118,5 +203,5 @@ class LocalPipeline:
         if rate != SAMPLE_RATE:
             x = np.arange(0, len(raw), rate / SAMPLE_RATE)
             raw = np.interp(x, np.arange(len(raw)), raw).astype("<i2")
-        # Whole synthesized utterance is one conservative alignment unit.
-        return (SpeechClause(text, raw.tobytes(), SAMPLE_RATE, persona.name),)
+        # Each independently synthesized sentence is one alignment unit.
+        return SpeechClause(text, raw.tobytes(), SAMPLE_RATE, name)

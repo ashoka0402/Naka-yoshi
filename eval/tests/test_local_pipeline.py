@@ -11,8 +11,9 @@ class StubRecognitionWithFixturePlayback:
         assert audio
         return "Shin, hello"
 
-    async def reply(self, context, speaker):
-        return load_fixture(speaker)
+    async def stream_reply(self, context, speaker):
+        for clause in load_fixture(speaker):
+            yield clause
 
 
 async def test_confirmed_utterance_routes_without_client_sequence(d):

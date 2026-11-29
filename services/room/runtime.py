@@ -11,6 +11,7 @@ import math
 import struct
 import time
 from collections import deque
+from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Any
 
@@ -183,9 +184,8 @@ class RoomRuntime:
         started = time.monotonic()
         try:
             # Loading is bounded, local, and cached. Keep even first disk I/O off the loop.
-            clauses = (
-                await self.pipeline.reply(self.controller.context(), speaker)
-                if self.pipeline else await asyncio.to_thread(load_fixture, speaker)
+            fixtures = (
+                () if self.pipeline else await asyncio.to_thread(load_fixture, speaker)
             )
             if not self.controller.current(grant):
                 return
@@ -202,24 +202,37 @@ class RoomRuntime:
                 return
             offset = 0
             deadline = time.monotonic()
-            for clause in clauses:
-                if not self.controller.current(grant):
-                    return
-                total = len(clause.pcm16) // 2
-                self.apply(
-                    self.controller.declare(grant, Clause(clause.text, offset, offset + total))
-                )
-                for index in range(0, total, 480):
+            async with aclosing(self.reply_clauses(speaker, fixtures)) as clauses:
+                async for clause in clauses:
                     if not self.controller.current(grant):
                         return
-                    frame = clause.pcm16[index * 2 : (index + 480) * 2]
-                    end = offset + index + len(frame) // 2
-                    await self.queue_frame(grant, binding, frame, offset + index, end)
+                    await self.floor_open.wait()
                     if not self.controller.current(grant):
                         return
-                    deadline += len(frame) / 2 / SAMPLE_RATE
-                    await asyncio.sleep(max(0, deadline - time.monotonic()))
-                offset += total
+                    if clause.sample_rate != SAMPLE_RATE or len(clause.pcm16) % 2:
+                        raise ValueError("invalid_speech_clause")
+                    total = len(clause.pcm16) // 2
+                    if not offset:
+                        self.timings.append({
+                            "code": "first_clause_ready",
+                            "duration_ms": round((time.monotonic() - started) * 1000),
+                        })
+                    # A slow synthesis must not cause a catch-up burst of queued PCM.
+                    deadline = max(deadline, time.monotonic())
+                    self.apply(
+                        self.controller.declare(grant, Clause(clause.text, offset, offset + total))
+                    )
+                    for index in range(0, total, 480):
+                        if not self.controller.current(grant):
+                            return
+                        frame = clause.pcm16[index * 2 : (index + 480) * 2]
+                        end = offset + index + len(frame) // 2
+                        await self.queue_frame(grant, binding, frame, offset + index, end)
+                        if not self.controller.current(grant):
+                            return
+                        deadline += len(frame) / 2 / SAMPLE_RATE
+                        await asyncio.sleep(max(0, deadline - time.monotonic()))
+                    offset += total
             if self.controller.current(grant):
                 await asyncio.wait_for(self.outbox.join(), timeout=1)
                 await self.finish_media(grant)
@@ -246,6 +259,16 @@ class RoomRuntime:
             if self.producers.get(grant) is asyncio.current_task():
                 self.producers.pop(grant, None)
             self.readiness.pop(grant, None)
+
+    async def reply_clauses(self, speaker, fixtures):
+        if self.pipeline:
+            stream = self.pipeline.stream_reply(self.controller.context(), speaker)
+            async with aclosing(stream):
+                async for clause in stream:
+                    yield clause
+        else:
+            for clause in fixtures:
+                yield clause
 
     async def writer(self) -> None:
         while not self.closed:

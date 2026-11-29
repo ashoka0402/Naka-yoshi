@@ -48,3 +48,12 @@ that job. See [run 46294786572](https://github.com/ashoka0402/Naka-yoshi/actions
 The following changes fix the reported lint errors and add an opt-in actual
 model-inference runner; its results are not yet measured. Receiver acoustic
 calibration and Hindi/Hinglish verification remain open.
+
+## Streaming inference follow-up
+
+CI run [46302721579](https://github.com/ashoka0402/Naka-yoshi/actions/runs/46302721579)
+passed Chromium and LiveKit again but stopped backend execution at an import
+formatting violation in the new inference runner. This change fixes that issue
+and implements sentence-level streamed LLM/TTS and first-clause timings.
+Sentence-boundary tests exercise the actual splitter; model streaming and
+cancellation require installed models and are not yet validated by this run.
