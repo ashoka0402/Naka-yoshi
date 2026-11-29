@@ -8,6 +8,7 @@ export type Snapshot = {
   room: string; incarnation: string; revision: number; roster: Persona[];
   active: { grant: string; speaker: FriendId; binding: string | null; ready: boolean } | null;
   social_mode?: "social" | "spectator" | null; social_remaining?: number;
+  memory_counts?: Record<FriendId, number>;
   pending: FriendId[]; muted: boolean; ended: boolean; profile: "local_fixture" | "local_pipeline";
 };
 export type Trace = { ms: number; code: string };
@@ -28,6 +29,7 @@ type Callbacks = {
   bubble: (bubble: Bubble) => void;
   trace: (trace: Trace) => void;
   ended: (reason?: string) => void;
+  memoryCleared?: () => void;
 };
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
@@ -213,6 +215,9 @@ export class RoomSession {
           ? (this.transport === "livekit" ? "uncertain" : "heard") : "cut" });
       this.trace(p.reason === "drained" ? "playback_drained" : "reply_interrupted");
       this.speakers.delete(grant);
+    } else if (type === "memory.cleared") {
+      this.captions.clear();
+      this.callbacks.memoryCleared?.();
     } else if (type === "diagnostic") {
       this.trace(String(p.code));
     } else if (type === "routing.selected") {
@@ -293,6 +298,11 @@ export class RoomSession {
     this.callbacks.playback(null);
     this.send({ type: "control.stop", payload: {} });
     this.trace("manual_stop");
+  }
+
+  clearMemory() {
+    this.stop();
+    this.send({ type: "control.clear_memory", payload: {} });
   }
 
   setMuted(muted: boolean) {

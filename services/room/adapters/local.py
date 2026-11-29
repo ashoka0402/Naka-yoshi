@@ -11,6 +11,7 @@ import wave
 from pathlib import Path
 
 from ..controller import SAMPLE_RATE
+from ..relationships import relationship_prompt
 from ..routing import ROSTER
 from .contracts import ProcessingPolicy, SpeechClause
 
@@ -141,6 +142,7 @@ class LocalPipeline:
                      f"You are {persona.name}, an AI friend. {persona.description} "
                      "Speak naturally in one or two short sentences. Match the user's language. "
                      "Do not impersonate a human or claim to have heard unprovided audio."}]
+        messages[0]["content"] += relationship_prompt(speaker)
         topic = next((item for item in reversed(context) if item.role == "human"), None)
         if topic and topic.evidence in {"social_topic", "spectator_topic"}:
             messages[0]["content"] += (

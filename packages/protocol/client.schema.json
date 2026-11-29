@@ -693,7 +693,8 @@
         "type": {
           "enum": [
             "control.stop",
-            "control.end"
+            "control.end",
+            "control.clear_memory"
           ],
           "title": "Type",
           "type": "string"
@@ -716,6 +717,7 @@
   },
   "discriminator": {
     "mapping": {
+      "control.clear_memory": "#/$defs/StopEvent",
       "control.end": "#/$defs/StopEvent",
       "control.mute": "#/$defs/MuteEvent",
       "control.stop": "#/$defs/StopEvent",

@@ -116,9 +116,13 @@ def main():
             assert page.locator("audio").count() == 0
             passed("join_with_one_capture_and_one_managed_audio_graph")
 
+            click_at = time.perf_counter()
             page.get_by_role("button", name="Play Kaito’s test").click()
             expect(page.get_by_test_id("seat-mira")).to_have_class(
                 re.compile("speaking"), timeout=5000
+            )
+            report["fixture_click_to_speaking_ui_ms"] = round(
+                (time.perf_counter() - click_at) * 1000
             )
             page.get_by_role("button", name="Stop reply").click()
             expect(page.locator(".seat.speaking")).to_have_count(0)

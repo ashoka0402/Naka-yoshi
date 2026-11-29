@@ -143,6 +143,40 @@ Round-trip ASR is a proxy, not a human pronunciation or code-switching quality
 assessment. No multilingual audio or model weights are bundled, and the
 multilingual validation has not yet been run.
 
+## Memory and fictional relationships
+
+Local AI rooms retain up to 16 entries per friend in memory, including addressed
+human turns and that friend's playback-supported statements. The last seven
+shared entries and up to three older scoped entries inform each response.
+Current group conversation remains shared; this is persona-specific recall,
+not a private call or persistent memory. Fictional relationships are explicitly
+labelled in the prompt. Clear room memory cancels active work, revokes the
+grant, clears all recall and shared history, and removes displayed captions.
+Leaving or disconnecting also clears memory. No database or external store.
+
+## Measure latency with actual local models
+
+Configure all weights and start the API with `NAKAYOSHI_PREWARM=1`.
+With the browser disconnected, run:
+
+```sh
+python eval/latency_benchmark.py --trials 20 --report artifacts/predictive.json
+```
+
+Restart the API with `NAKAYOSHI_PREWARM=1` and
+`NAKAYOSHI_DISABLE_PREDICTION=1`, then run the same command with
+`--report artifacts/baseline.json`. This disables early recognition and
+predictive dialogue for an otherwise identical final-endpoint baseline.
+Each trial sends original recorded speech through the actual local HTTP and
+WebSocket transport at 20 ms cadence, records the time from the final voiced
+reference frame to first received PCM, and stops without a playback receipt.
+Failures are counted and cause a nonzero exit; p50/p95/p99 use nearest rank
+on successful samples only. Use at least 100 trials for a useful p99 estimate.
+The report includes the prediction setting and client environment. The existing
+Chromium smoke separately records fixture click-to-speaking UI observation.
+Neither measure is microphone-to-speaker acoustic latency or real-world
+network performance. No model timings have yet been measured.
+
 ## Group conversation and spectator mode
 
 With the Local AI conversation profile, choose **Group conversation** or

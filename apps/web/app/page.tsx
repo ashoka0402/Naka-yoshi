@@ -62,6 +62,7 @@ export default function Home() {
         const at = items.findIndex((item) => item.grant === value.grant);
         return (at < 0 ? [...items, value] : items.map((item, i) => i === at ? value : item)).slice(-10);
       }),
+      memoryCleared: () => { setBubbles([]); setText(""); },
       trace: (value) => setTraces((items) => [...items, value].slice(-80)),
       ended: (reason) => {
         setStatus("idle"); setSnapshot(null); session.current = null;
@@ -185,6 +186,11 @@ export default function Home() {
       </div>
     </section>
 
+    {connected && profile === "local_pipeline" && <section className="diagnostics">
+      <p>Room-local memory · erased when you leave. All current group messages are shared.</p>
+      <div className="trace-stats">{roster.map((p) => <span key={p.id}>{p.name} <strong>{snapshot?.memory_counts?.[p.id] || 0}</strong></span>)}</div>
+      <button type="button" onClick={() => session.current?.clearMemory()}>Clear room memory</button>
+    </section>}
     <footer><span>One human. Four friends. One voice at a time.</span><button onClick={() => setDiagnostics(!diagnostics)} aria-expanded={diagnostics}>Timing trace {diagnostics ? "−" : "+"}</button></footer>
     {diagnostics && <section className="diagnostics"><p>Browser event timings. These do not measure acoustic silence or prove a 500 ms reply gap.</p><div className="trace-stats"><span>Profile <strong>{snapshot?.profile || profile}</strong></span><span>Revision <strong>{snapshot?.revision || 0}</strong></span><span>Queued friends <strong>{snapshot?.pending.length || 0}</strong></span></div><ol>{traces.map((trace, i) => <li key={i}><time>{trace.ms} ms</time><code>{trace.code}</code></li>)}</ol></section>}
   </main>;

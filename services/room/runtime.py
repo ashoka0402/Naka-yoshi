@@ -7,6 +7,7 @@ browser's independent gate. Queues are bounded; slow consumers fail closed.
 
 import asyncio
 import json
+import os
 import struct
 import time
 from collections import deque
@@ -43,6 +44,7 @@ class RoomRuntime:
         self.websocket = websocket
         self.input = InputBuffer()
         self.pipeline = pipeline
+        self.prediction_enabled = os.getenv("NAKAYOSHI_DISABLE_PREDICTION") != "1"
         self.recognition_task: asyncio.Task | None = None
         self.confirmed_input = False
         self.endpoint = AdaptiveEndpoint()
@@ -149,7 +151,9 @@ class RoomRuntime:
         stop_current = event.type == "control.stop" and (
             event.grant is None or event.grant == previous_grant
         )
-        if accepted and (event.type in {"input.commit", "control.end"} or stop_current):
+        if accepted and (
+            event.type in {"input.commit", "control.end", "control.clear_memory"} or stop_current
+        ):
             if self.pipeline:
                 self.reset_recognition()
             elif event.type == "input.commit":
@@ -198,7 +202,7 @@ class RoomRuntime:
             self.cancel_speculation()
         if not self.input.utterance or self.controller.candidate:
             return
-        if decision.action == "early":
+        if decision.action == "early" and self.prediction_enabled:
             # Snapshot includes the last voiced sample and a short silence tail.
             self.speculation = asyncio.create_task(
                 self.early_recognize(bytes(self.input.utterance))
@@ -234,9 +238,10 @@ class RoomRuntime:
                     last_spoken=controller.last_spoken,
                 )
                 revision = controller.revision + 1
-                context = (*controller.context()[-9:], LedgerEntry(
+                pending = LedgerEntry(
                     "human", "you", text[:2000].strip(), revision, evidence="recognized"
-                ))
+                )
+                context = controller.context_for(speakers[0], pending)
                 self.prediction = Prediction.start(
                     self.pipeline, revision, context, speakers[0]
                 )
@@ -268,7 +273,8 @@ class RoomRuntime:
                 active = self.controller.active
                 if (
                     prediction and effects and active and prediction.matches(
-                        self.controller.revision, self.controller.context(), active.speaker
+                        self.controller.revision,
+                        self.controller.context_for(active.speaker), active.speaker,
                     )
                 ):
                     self.apply(effects, prediction)
@@ -388,7 +394,7 @@ class RoomRuntime:
             # A failed prediction before any audio was exposed can retry normally.
             prediction.cancel()
         if self.pipeline:
-            stream = self.pipeline.stream_reply(self.controller.context(), speaker)
+            stream = self.pipeline.stream_reply(self.controller.context_for(speaker), speaker)
             async with aclosing(stream):
                 async for clause in stream:
                     yield clause
@@ -452,7 +458,7 @@ class RoomRuntime:
         self.closed = True
         self.controller._invalidate("disconnect")
         self.controller.ended = True
-        self.controller.ledger.clear()
+        self.controller.clear_memory()
         tasks = list(self.all_producers) + self.background + list(self.early_tasks)
         if self.recognition_task:
             tasks.append(self.recognition_task)

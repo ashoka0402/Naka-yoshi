@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from .protocol import ClientEvent, FriendId
-from .routing import ROSTER, select_speakers, social_speaker
+from .routing import IDS, ROSTER, select_speakers, social_speaker
 
 SAMPLE_RATE = 24_000
 
@@ -85,6 +85,9 @@ class RoomController:
         self.last_speaker: FriendId | None = None
         self.last_spoken: dict[FriendId, int] = {}
         self.ledger: deque[LedgerEntry] = deque(maxlen=40)
+        self.personal: dict[FriendId, deque[LedgerEntry]] = {
+            friend: deque(maxlen=16) for friend in IDS
+        }
         self._seen: deque[str] = deque(maxlen=512)
         self._last_seq = 0
         self._effects: list[Effect] = []
@@ -106,6 +109,7 @@ class RoomController:
             "pending": list(self.invitations),
             "social_mode": self.social_mode,
             "social_remaining": self.social_remaining,
+            "memory_counts": {friend: len(items) for friend, items in self.personal.items()},
             "muted": self.muted,
             "ended": self.ended,
             "profile": self.profile,
@@ -114,6 +118,27 @@ class RoomController:
     def context(self) -> tuple[LedgerEntry, ...]:
         """Only completed, supported clauses; never generated/provisional text."""
         return tuple(self.ledger)[-10:]
+
+    def context_for(
+        self, speaker: FriendId, pending: LedgerEntry | None = None
+    ) -> tuple[LedgerEntry, ...]:
+        """Seven recent shared entries plus up to three older scoped recollections.
+
+        Pending is a hypothetical recognized turn for prediction, not stored memory.
+        """
+        shared = list(self.ledger)
+        if pending is not None:
+            shared.append(pending)
+        recent = tuple(shared[-7:])
+        recall = [entry for entry in self.personal[speaker] if entry not in recent]
+        return (*recall[-3:], *recent)
+
+    def clear_memory(self) -> None:
+        self.ledger.clear()
+        for items in self.personal.values():
+            items.clear()
+        self.last_speaker = None
+        self.last_spoken.clear()
 
     def current(self, grant: str) -> bool:
         return bool(
@@ -139,17 +164,13 @@ class RoomController:
             limit = min(limit, reply.history_ceiling)
         heard = " ".join(c.text for c in reply.clauses if c.end <= limit)
         if heard:
-            self.ledger.append(
-                LedgerEntry(
-                    "assistant",
-                    reply.speaker,
-                    heard,
-                    reply.revision,
-                    reply.id,
-                    reason != "drained",
-                    "render_estimate",
-                )
+            entry = LedgerEntry(
+                "assistant", reply.speaker, heard, reply.revision, reply.id,
+                reason != "drained", "render_estimate",
             )
+            self.ledger.append(entry)
+            if self.profile == "local_pipeline":
+                self.personal[reply.speaker].append(entry)
         # No record with speculative text, even if inference finished before cancel.
         self._emit(
             "output.finished",
@@ -237,8 +258,15 @@ class RoomController:
         elif kind == "control.end":
             self._invalidate("leave")
             self.ended = True
-            self.ledger.clear()
+            self.clear_memory()
             self._effects.append(Effect("end"))
+
+        elif kind == "control.clear_memory":
+            # Revoke every grant before clearing, including pending prediction.
+            self._invalidate("memory_cleared")
+            self.revision += 1
+            self.clear_memory()
+            self._emit("memory.cleared")
 
         elif kind == "control.stop":
             # A delayed Stop for an old grant must not clear a new round or reply.
@@ -319,9 +347,11 @@ class RoomController:
                 text, tapped=tapped, mode=mode, last_speaker=self.last_speaker,
                 last_spoken=self.last_spoken,
             )
-        self.ledger.append(
-            LedgerEntry("human", "you", text.strip(), self.revision, evidence=evidence)
-        )
+        entry = LedgerEntry("human", "you", text.strip(), self.revision, evidence=evidence)
+        self.ledger.append(entry)
+        if self.profile == "local_pipeline":
+            for friend in speakers:
+                self.personal[friend].append(entry)
         self.invitations.extend(speakers)
         self._emit("routing.selected", speakers=speakers, reason=reason)
         self._grant_next(now)

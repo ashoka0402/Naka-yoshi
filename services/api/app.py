@@ -83,6 +83,7 @@ async def health():
         "profile": "local_fixture",
         "inference": "prerecorded",
         "local_pipeline_warmed": bool(local_pipeline and local_pipeline.models is not None),
+        "prediction_enabled": os.getenv("NAKAYOSHI_DISABLE_PREDICTION") != "1",
         "external_audio": False,
         "external_text": False,
         "billable_inference": False,

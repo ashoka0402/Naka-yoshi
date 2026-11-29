@@ -76,3 +76,13 @@ Tests use real control/queue/metric logic with clearly identified fixture audio.
 The multilingual runner needs actual consented Hindi/Hinglish reference WAVs
 and local models; no results, language-quality claims or latency gains are
 reported until those inputs are supplied and execution succeeds.
+
+## Scoped memory and latency benchmarking
+
+New code adds bounded session-local persona recall, explicit fictional
+relationships and clear-memory revocation. The loopback model benchmark
+measures actual first received PCM from the last voiced reference frame;
+its baseline disables prediction and early recognition. The browser smoke
+also records fixture click-to-speaking UI observation. No actual model
+benchmark, acoustic result, or multilingual quality result has been obtained
+in this environment. Failed benchmark trials are retained and fail the run.

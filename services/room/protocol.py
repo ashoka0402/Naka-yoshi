@@ -89,7 +89,7 @@ class CommitEvent(Envelope):
 
 
 class StopEvent(Envelope):
-    type: Literal["control.stop", "control.end"]
+    type: Literal["control.stop", "control.end", "control.clear_memory"]
     payload: Empty
 
 
