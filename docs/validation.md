@@ -86,3 +86,11 @@ its baseline disables prediction and early recognition. The browser smoke
 also records fixture click-to-speaking UI observation. No actual model
 benchmark, acoustic result, or multilingual quality result has been obtained
 in this environment. Failed benchmark trials are retained and fail the run.
+
+## Local recovery and configurable rooms
+
+The resilience tests inject controlled failures into the real retry and circuit
+logic. Roster tests use the actual reducer and FastAPI request/WS boundary.
+These do not certify native model recovery, long-call load, or acoustic quality.
+No external provider or paid fallback is configured. Private rooms are
+session-local, not cross-call persistent or multi-user authenticated sessions.

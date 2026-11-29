@@ -47,7 +47,9 @@ export default function Home() {
   const [diagnostics, setDiagnostics] = useState(false);
   const [transport, setTransport] = useState<"diagnostic" | "livekit">("diagnostic");
   const [profile, setProfile] = useState<"local_fixture" | "local_pipeline">("local_fixture");
+  const [participants, setParticipants] = useState<FriendId[]>(DEFAULTS.map((p) => p.id));
   const connected = status === "connected";
+  const visibleRoster = connected ? roster : DEFAULTS.filter((p) => participants.includes(p.id));
 
   useEffect(() => () => session.current?.leave(), []);
 
@@ -55,6 +57,8 @@ export default function Home() {
     if (joining.current || session.current) return;
     joining.current = true;
     setStatus("joining"); setError(""); setTraces([]); setBubbles([]); setMuted(false);
+    setTarget(null);
+    if (participants.length === 1) setConversationMode("direct");
     const room = new RoomSession({
       snapshot: (value) => { setSnapshot(value); setRoster(value.roster); },
       level: setLevel, playback: setSpeaker,
@@ -63,12 +67,13 @@ export default function Home() {
         return (at < 0 ? [...items, value] : items.map((item, i) => i === at ? value : item)).slice(-10);
       }),
       memoryCleared: () => { setBubbles([]); setText(""); },
+      notice: setError,
       trace: (value) => setTraces((items) => [...items, value].slice(-80)),
       ended: (reason) => {
         setStatus("idle"); setSnapshot(null); session.current = null;
         if (reason) setError(reason);
       },
-    }, transport, profile);
+    }, transport, profile, participants);
     session.current = room;
     try { await room.join(); setStatus("connected"); room.setVad(vad); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not join the local room."); }
@@ -83,7 +88,7 @@ export default function Home() {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim()) return;
-    session.current?.commit(text.trim(), target, profile === "local_pipeline" ? conversationMode : "direct");
+    session.current?.commit(text.trim(), target, profile === "local_pipeline" && visibleRoster.length > 1 ? conversationMode : "direct");
     setText("");
   }
 
@@ -99,10 +104,10 @@ export default function Home() {
       <p>Every voice becomes a living orbit.<br className="desktop-break"/> Step in, interrupt, and keep the conversation moving.</p>
     </section>
 
-    <section className="room" aria-label="Five participant call room">
-      <div className="room-heading"><div><span className={`connection ${connected ? "live" : ""}`}/>{connected ? "Room is live" : "Your private room"}<span className="seat-count">5 seats</span></div><span className="room-mode">INTERRUPTION LAB / 01</span></div>
+    <section className="room" aria-label="Voice call room">
+      <div className="room-heading"><div><span className={`connection ${connected ? "live" : ""}`}/>{connected ? "Room is live" : "Your private room"}<span className="seat-count">{visibleRoster.length + 1} seats</span></div><span className="room-mode">INTERRUPTION LAB / 01</span></div>
       <div className="seats">
-        {roster.map((persona) => <button key={persona.id} type="button"
+        {visibleRoster.map((persona) => <button key={persona.id} type="button"
           data-testid={`seat-${persona.id}`} onClick={() => invite(persona)}
           className={`seat seat-${persona.id} ${speaker === persona.id ? "speaking" : ""} ${target === persona.id ? "selected" : ""}`}
           aria-label={`${connected ? "Invite" : "Select"} ${persona.name}`} aria-pressed={target === persona.id}>
@@ -112,7 +117,7 @@ export default function Home() {
         </button>)}
         <div className={`seat you ${level > 0.1 && !muted ? "human-active" : ""}`}>
           <div className="avatar you-avatar"><VoiceOrb active={level > 0.1 && !muted} self/><span className="you-dot"/></div>
-          <h2>You</h2><p>The fifth seat is yours</p>
+          <h2>You</h2><p>Your seat is ready</p>
           <div className="level-meter" aria-label="Microphone level"><span style={{ width: `${muted ? 0 : level * 100}%` }}/></div>
           <div className="seat-status">{!connected ? "Take your seat" : muted ? "Mic is muted" : "Mic stays open"}</div>
         </div>
@@ -123,6 +128,18 @@ export default function Home() {
           : connected ? <><span className="soft-dot"/>{snapshot?.social_mode ? "Friends are taking turns. Speak or press Stop to join in." : profile === "local_pipeline" ? "You have the floor. Speak or choose a topic." : "You have the floor. Invite a friend to test a reply."}</>
           : "A little less typing. A little more being heard."}
       </div>
+      {!connected && <div className="lab-actions" aria-label="Choose friends">
+        <p>Choose who joins your call</p>
+        {DEFAULTS.map((friend) => <label key={friend.id} className="vad-option">
+          <input type="checkbox" checked={participants.includes(friend.id)}
+            disabled={status === "joining" || transport === "livekit" || (participants.length === 1 && participants.includes(friend.id))}
+            onChange={(e) => {
+              setParticipants((old) => e.target.checked ? [...old, friend.id] : old.filter((id) => id !== friend.id));
+              setTarget(null);
+            }}/>
+          <span>{friend.name}</span>
+        </label>)}
+      </div>}
       <div className="controls">
         {!connected && <select className="transport-select" aria-label="Inference profile"
           value={profile} disabled={status === "joining"}
@@ -136,7 +153,11 @@ export default function Home() {
         </select>}
         {!connected && <select className="transport-select" aria-label="Audio transport"
           value={transport} disabled={status === "joining"}
-          onChange={(e) => setTransport(e.target.value as "diagnostic" | "livekit")}>
+          onChange={(e) => {
+            const value = e.target.value as "diagnostic" | "livekit";
+            setTransport(value);
+            if (value === "livekit") setParticipants(DEFAULTS.map((p) => p.id));
+          }}>
           <option value="diagnostic">Diagnostic audio</option><option value="livekit" disabled={profile === "local_pipeline"}>WebRTC · local LiveKit</option>
         </select>}
         {!connected ? <button className="join primary" onClick={join} disabled={status === "joining"}>
@@ -153,14 +174,14 @@ export default function Home() {
     <section className="lab" aria-label="Diagnostic controls">
       <div className="lab-copy"><span className="tag">WORKING PROTOTYPE</span><h2>First, learn to listen.</h2><p>{profile === "local_pipeline" ? "Speak with experimental endpointing or type a message. Local models must be configured; use headphones." : "Test interruptions, handoffs, and shared history with four prerecorded voices."}</p></div>
       <div className="lab-actions">
-        <div className="test-buttons"><button disabled={!connected} onClick={() => session.current?.commit("Kaito, let us test an interruption.", "mira")}>Play Kaito’s test</button><button disabled={!connected} onClick={() => { setTarget(null); session.current?.commit("I want all four takes. Yuki first.", null, "round"); }}>All four · Yuki first</button></div>
+        {profile === "local_fixture" && participants.length === 4 && <div className="test-buttons"><button disabled={!connected} onClick={() => session.current?.commit("Kaito, let us test an interruption.", "mira")}>Play Kaito’s test</button><button disabled={!connected} onClick={() => { setTarget(null); session.current?.commit("I want all four takes. Yuki first.", null, "round"); }}>All four · Yuki first</button></div>}
         <label className="vad-option"><input type="checkbox" checked={vad} onChange={(e) => { setVad(e.target.checked); session.current?.setVad(e.target.checked); }}/><span>Experimental mic interruptions <small>Use headphones. Energy detection can mistake a cough for speech.</small></span></label>
       </div>
     </section>
 
     <section className="conversation" aria-label="Typed routing and playback captions">
       <div className="section-label"><span>ROUTING & CAPTIONS</span><span>Ephemeral · cleared when you rejoin</span></div>
-      {profile === "local_pipeline" && <label className="vad-option">
+      {profile === "local_pipeline" && visibleRoster.length > 1 && <label className="vad-option">
         <span>Conversation mode</span>
         <select aria-label="Conversation mode" value={conversationMode}
           onChange={(e) => setConversationMode(e.target.value as typeof conversationMode)}>
@@ -169,9 +190,13 @@ export default function Home() {
           <option value="spectator">Spectator · listen to friends</option>
         </select>
       </label>}
+      {connected && profile === "local_pipeline" && <div className="test-buttons">
+        {["How was your day?", "Let's share a funny story.", "What music are you enjoying?"].map((topic) =>
+          <button key={topic} type="button" onClick={() => setText(topic)}>{topic}</button>)}
+      </div>}
       <form onSubmit={submit} className="composer">
         <select value={target || "auto"} onChange={(e) => setTarget(e.target.value === "auto" ? null : e.target.value as FriendId)} aria-label="Address a friend">
-          <option value="auto">Auto route</option>{roster.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          <option value="auto">Auto route</option>{visibleRoster.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <input value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} disabled={!connected}
           placeholder={profile === "local_pipeline" && conversationMode !== "direct" ? "Choose a topic for the friends" : "Try: Wait, Shin, it was the introduction."} aria-label="Typed turn for routing test"/>
@@ -191,7 +216,7 @@ export default function Home() {
       <div className="trace-stats">{roster.map((p) => <span key={p.id}>{p.name} <strong>{snapshot?.memory_counts?.[p.id] || 0}</strong></span>)}</div>
       <button type="button" onClick={() => session.current?.clearMemory()}>Clear room memory</button>
     </section>}
-    <footer><span>One human. Four friends. One voice at a time.</span><button onClick={() => setDiagnostics(!diagnostics)} aria-expanded={diagnostics}>Timing trace {diagnostics ? "−" : "+"}</button></footer>
+    <footer><span>One human. {visibleRoster.length} {visibleRoster.length === 1 ? "friend" : "friends"}. One voice at a time.</span><button onClick={() => setDiagnostics(!diagnostics)} aria-expanded={diagnostics}>Timing trace {diagnostics ? "−" : "+"}</button></footer>
     {diagnostics && <section className="diagnostics"><p>Browser event timings. These do not measure acoustic silence or prove a 500 ms reply gap.</p><div className="trace-stats"><span>Profile <strong>{snapshot?.profile || profile}</strong></span><span>Revision <strong>{snapshot?.revision || 0}</strong></span><span>Queued friends <strong>{snapshot?.pending.length || 0}</strong></span></div><ol>{traces.map((trace, i) => <li key={i}><time>{trace.ms} ms</time><code>{trace.code}</code></li>)}</ol></section>}
   </main>;
 }

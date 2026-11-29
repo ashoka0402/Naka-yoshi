@@ -235,7 +235,7 @@ class RoomRuntime:
             ):
                 speakers, _ = select_speakers(
                     text[:2000], last_speaker=controller.last_speaker,
-                    last_spoken=controller.last_spoken,
+                    last_spoken=controller.last_spoken, participants=controller.participants,
                 )
                 revision = controller.revision + 1
                 pending = LedgerEntry(

@@ -177,6 +177,26 @@ Chromium smoke separately records fixture click-to-speaking UI observation.
 Neither measure is microphone-to-speaker acoustic latency or real-world
 network performance. No model timings have yet been measured.
 
+## Provider resilience and private calls
+
+The local inference adapter has separate recognition and dialogue circuit
+breakers. Each operation can retry once before speech is exposed; after a
+clause has been yielded, a failure stops the reply instead of replaying it.
+Three consecutive failures open that stage for 15 seconds. Each recognition
+or next-clause wait has a 20-second deadline. Native inference may continue
+until its current call exits; its existing serialized slot is not released
+early. No paid, remote, or prerecorded fallback is selected automatically.
+A failed reply is visible in the client, and the user can retry a turn.
+
+Before joining a diagnostic room, select one to four friends. The server
+validates the roster, binds it to the room incarnation, restricts routing,
+rounds, prediction, memory and social handoffs to participants, and rejects
+explicit invitations to absent friends. One-friend calls cannot enter
+spectator/group mode. The existing LiveKit fixture transport still requires
+the full roster. Each room has fresh ephemeral memory; no private history
+carries to another room. Local AI rooms also expose topic starter buttons,
+which populate the message composer without starting a turn automatically.
+
 ## Group conversation and spectator mode
 
 With the Local AI conversation profile, choose **Group conversation** or

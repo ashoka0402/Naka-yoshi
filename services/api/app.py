@@ -11,11 +11,13 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, field_validator
 
+from services.room.adapters.resilient import ResilientPipeline
 from services.room.controller import RoomController
 from services.room.media.config import MediaConfig
-from services.room.protocol import CLIENT_EVENT, Strict
+from services.room.protocol import CLIENT_EVENT, FriendId, Strict
+from services.room.routing import IDS
 from services.room.runtime import RoomRuntime, SlowConsumer
 
 ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000"}
@@ -26,6 +28,16 @@ class CreateRoom(Strict):
     request_id: str = Field(min_length=16, max_length=80)
     profile: Literal["local_fixture", "local_pipeline"] = "local_fixture"
     transport: Literal["diagnostic", "livekit"] = "diagnostic"
+    participants: list[FriendId] = Field(
+        default_factory=lambda: list(IDS), min_length=1, max_length=4
+    )
+
+    @field_validator("participants")
+    @classmethod
+    def unique_participants(cls, value):
+        if len(set(value)) != len(value):
+            raise ValueError("duplicate_participant")
+        return [friend for friend in IDS if friend in value]
 
 
 class Ticket(Strict):
@@ -98,6 +110,8 @@ async def create_room(body: CreateRoom, request: Request):
     global local_pipeline
     if body.profile == "local_pipeline" and body.transport != "diagnostic":
         raise HTTPException(422, "local_pipeline_requires_diagnostic_transport")
+    if body.transport == "livekit" and tuple(body.participants) != IDS:
+        raise HTTPException(422, "custom_roster_requires_diagnostic_transport")
     media_config = None
     if body.transport == "livekit":
         try:
@@ -112,7 +126,10 @@ async def create_room(body: CreateRoom, request: Request):
             rooms.pop(room)
     for session in rooms.values():
         if session.request_id == body.request_id and not session.used:
-            if session.transport != body.transport or session.controller.profile != body.profile:
+            if (
+                session.transport != body.transport or session.controller.profile != body.profile
+                or session.controller.participants != tuple(body.participants)
+            ):
                 raise HTTPException(409, "request_transport_conflict")
             return join_response(session)
     if len(rooms) >= MAX_ROOMS:
@@ -124,12 +141,12 @@ async def create_room(body: CreateRoom, request: Request):
 
             if local_pipeline is None:
                 local_pipeline = LocalPipeline()
-            pipeline = local_pipeline
+            pipeline = ResilientPipeline(local_pipeline)
         except (ValueError, ImportError) as error:
             raise HTTPException(503, "local_pipeline_not_configured") from error
     room, incarnation = secrets.token_urlsafe(18), secrets.token_urlsafe(12)
     session = Session(
-        RoomController(room, incarnation),
+        RoomController(room, incarnation, participants=tuple(body.participants)),
         secrets.token_urlsafe(32),
         body.request_id,
         now,
@@ -150,6 +167,7 @@ def join_response(session: Session) -> dict:
         "token": session.token,
         "profile": c.profile,
         "transport": session.transport,
+        "participants": list(c.participants),
     }
     if session.media_config:
         result["media"] = session.media_config.browser_join(c.room, c.incarnation)

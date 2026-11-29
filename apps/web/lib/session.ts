@@ -30,6 +30,7 @@ type Callbacks = {
   trace: (trace: Trace) => void;
   ended: (reason?: string) => void;
   memoryCleared?: () => void;
+  notice?: (message: string) => void;
 };
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
@@ -56,7 +57,7 @@ export class RoomSession {
   private captions = new Map<string, string>();
   private visibility = () => { if (document.hidden) this.leave("The tab was hidden. Rejoin when ready."); };
 
-  constructor(private callbacks: Callbacks, private transport: "diagnostic" | "livekit" = "diagnostic", private profile: "local_fixture" | "local_pipeline" = "local_fixture") {}
+  constructor(private callbacks: Callbacks, private transport: "diagnostic" | "livekit" = "diagnostic", private profile: "local_fixture" | "local_pipeline" = "local_fixture", private participants: FriendId[] = ["mira", "kabir", "anya", "rohan"]) {}
 
   private trace(code: string) {
     this.callbacks.trace({ ms: Math.round(performance.now() - this.started), code });
@@ -92,7 +93,7 @@ export class RoomSession {
       this.source.connect(this.node); // Worklet observes mic; it never mixes mic into output.
       const response = await fetch(`${API}/v1/rooms`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request_id: crypto.randomUUID(), profile: this.profile, transport: this.transport }),
+        body: JSON.stringify({ request_id: crypto.randomUUID(), profile: this.profile, transport: this.transport, participants: this.participants }),
         signal: AbortSignal.timeout(6000),
       });
       if (!response.ok) throw new Error(response.status === 409
@@ -220,6 +221,9 @@ export class RoomSession {
       this.callbacks.memoryCleared?.();
     } else if (type === "diagnostic") {
       this.trace(String(p.code));
+      if (p.code === "recognition_failed" || p.code === "producer_failed") {
+        this.callbacks.notice?.("Local AI is temporarily unavailable. Try again shortly. No external fallback was used.");
+      }
     } else if (type === "routing.selected") {
       this.trace(`routing_${p.reason}`);
     }

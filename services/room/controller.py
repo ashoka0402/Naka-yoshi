@@ -66,7 +66,15 @@ class Interruption:
 class RoomController:
     """Call handle/tick/internal methods from exactly one event-loop thread."""
 
-    def __init__(self, room: str, incarnation: str, *, listen_window: float = 0.75):
+    def __init__(
+        self, room: str, incarnation: str, *, listen_window: float = 0.75,
+        participants: tuple[FriendId, ...] = IDS,
+    ):
+        if not participants or len(set(participants)) != len(participants):
+            raise ValueError("invalid_participants")
+        if any(friend not in IDS for friend in participants):
+            raise ValueError("unknown_participant")
+        self.participants = participants
         self.profile = "local_fixture"
         self.room = room
         self.incarnation = incarnation
@@ -86,7 +94,7 @@ class RoomController:
         self.last_spoken: dict[FriendId, int] = {}
         self.ledger: deque[LedgerEntry] = deque(maxlen=40)
         self.personal: dict[FriendId, deque[LedgerEntry]] = {
-            friend: deque(maxlen=16) for friend in IDS
+            friend: deque(maxlen=16) for friend in self.participants
         }
         self._seen: deque[str] = deque(maxlen=512)
         self._last_seq = 0
@@ -97,7 +105,7 @@ class RoomController:
             "room": self.room,
             "incarnation": self.incarnation,
             "revision": self.revision,
-            "roster": [asdict(p) for p in ROSTER],
+            "roster": [asdict(p) for p in ROSTER if p.id in self.participants],
             "active": None
             if self.active is None
             else {
@@ -201,6 +209,8 @@ class RoomController:
             return
         self.generation += 1
         friend = self.invitations.popleft()
+        if friend not in self.participants:
+            raise ValueError("uninvited_speaker")
         if self.social_mode:
             self.social_counts[friend] = self.social_counts.get(friend, 0) + 1
         grant = f"{self.incarnation}:{self.generation}"
@@ -221,7 +231,8 @@ class RoomController:
                 entry = self.ledger[-1] if self.ledger else None
                 if self.social_remaining and entry and entry.grant == r.id:
                     friend = social_speaker(
-                        entry.text, previous=r.speaker, counts=self.social_counts
+                        entry.text, previous=r.speaker, counts=self.social_counts,
+                        participants=self.participants,
                     )
                     self.social_remaining -= 1
                     self.invitations.append(friend)
@@ -253,6 +264,12 @@ class RoomController:
                 return self._take()
             if p.mode in {"social", "spectator"} and self.profile != "local_pipeline":
                 self._emit("diagnostic", code="social_requires_local_pipeline")
+                return self._take()
+            if p.friend is not None and p.friend not in self.participants:
+                self._emit("diagnostic", code="friend_not_in_room")
+                return self._take()
+            if p.mode in {"social", "spectator"} and len(self.participants) < 2:
+                self._emit("diagnostic", code="group_requires_two_friends")
                 return self._take()
             self._commit_human(p.text, now, tapped=p.friend, mode=p.mode)
         elif kind == "control.end":
@@ -340,12 +357,12 @@ class RoomController:
             # Total budget is four grants, including the first speaker.
             self.social_remaining = 3
             evidence = "spectator_topic" if mode == "spectator" else "social_topic"
-            speakers = [social_speaker(text, preferred=tapped)]
+            speakers = [social_speaker(text, preferred=tapped, participants=self.participants)]
             reason = mode
         else:
             speakers, reason = select_speakers(
                 text, tapped=tapped, mode=mode, last_speaker=self.last_speaker,
-                last_spoken=self.last_spoken,
+                last_spoken=self.last_spoken, participants=self.participants,
             )
         entry = LedgerEntry("human", "you", text.strip(), self.revision, evidence=evidence)
         self.ledger.append(entry)
