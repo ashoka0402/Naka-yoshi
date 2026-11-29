@@ -94,7 +94,9 @@ export class RoomSession {
       });
       if (!response.ok) throw new Error(response.status === 409
         ? "One local room is already open. Leave that room, then rejoin."
-        : response.status === 503 ? "Configure the local LiveKit server first. See the README."
+        : response.status === 503 ? (this.profile === "local_pipeline"
+          ? "Install and configure the local AI models first. See the README."
+          : "Configure the local LiveKit server first. See the README.")
         : "The local room could not be created.");
       const joined = await response.json();
       this.room = joined.room;

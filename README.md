@@ -68,7 +68,10 @@ Export the six `NAKAYOSHI_*` model paths shown in `.env.example` in the API
 process environment (the example file is not automatically loaded). Start
 the app normally and select **Local AI conversation** before joining.
 Only diagnostic PCM transport is enabled for this profile. The first inference
-loads models into process memory; subsequent turns reuse them. Typed input
+loads models into process memory; subsequent turns reuse them. Set
+`NAKAYOSHI_PREWARM=1` in the API process environment to load all models before
+server startup completes. Missing weights or dependencies fail startup rather
+than silently switching to fixtures. Typed input
 and confirmed microphone speech followed by roughly 500 ms of quiet can
 trigger a reply. The detector is experimental and is not a validated VAD.
 Use headphones. Missing models or inference errors never fall back to paid APIs.
@@ -79,6 +82,24 @@ cannot immediately interrupt a running native call. A whole synthesized reply
 is conservatively treated as one alignment unit, so partial replies do not
 enter the ledger. Model availability, native dependencies, real voice quality,
 accent handling, and latency have not been verified in this environment.
+
+### Validate actual local inference
+
+With the local dependencies and six model paths configured, run:
+
+```sh
+python eval/local_inference_smoke.py
+```
+
+This runs real recognition on original recorded English fixture speech,
+checks word error rate, generates a real dialogue response and synthesizes
+audio for each of the four personas. It exits nonzero on missing dependencies,
+missing weights, inference errors or failed checks and writes a fresh report
+to `artifacts/local-inference-smoke.json`. It reports model warmup, recognition,
+combined dialogue/synthesis wall time and generated audio duration; these are
+not live microphone or end-to-end acoustic latency measurements. It does not
+validate Hinglish, subjective voice quality, or cancellation inside native calls.
+Hosted CI does not execute this runner without model weights.
 
 ## Try the hard cases
 

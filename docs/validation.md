@@ -38,3 +38,13 @@ acoustic output, OS volume, device buffering or listener attention.
 The ordinary wire smoke was rerun after the media refactor and passed. It uses
 synthetic receipts and validates the diagnostic path only. The real RTC runner,
 browser runner and commands for another machine are in the README.
+
+## 29 November 2026 CI baseline (commit a659516)
+
+The first hosted CI run completed. The real Chromium/production build job and
+real local LiveKit/Opus integration job passed. Backend lint failed on three
+line-length violations, so pytest and HTTP/WebSocket smoke did not execute in
+that job. See [run 46294786572](https://github.com/ashoka0402/Naka-yoshi/actions/runs/46294786572).
+The following changes fix the reported lint errors and add an opt-in actual
+model-inference runner; its results are not yet measured. Receiver acoustic
+calibration and Hindi/Hinglish verification remain open.

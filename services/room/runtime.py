@@ -107,7 +107,11 @@ class RoomRuntime:
 
     def dispatch(self, event: ClientEvent) -> None:
         previous = self.controller.candidate
+        # Rejected/duplicate client events must not cancel an accepted speech turn.
+        before_seq = self.controller._last_seq
+        previous_grant = self.controller.active.id if self.controller.active else None
         effects = self.controller.handle(event, time.monotonic())
+        accepted = self.controller._last_seq != before_seq
         if self.controller.candidate:
             self.floor_open.clear()
         else:
@@ -123,12 +127,15 @@ class RoomRuntime:
         if self.pipeline and event.type == "interrupt.clear" and previous is not None:
             if self.controller.candidate is None:
                 self.reset_recognition()
-        if event.type in {"input.commit", "control.stop", "control.end"}:
+        stop_current = event.type == "control.stop" and (
+            event.grant is None or event.grant == previous_grant
+        )
+        if accepted and (event.type in {"input.commit", "control.end"} or stop_current):
             if self.pipeline:
                 self.reset_recognition()
             elif event.type == "input.commit":
                 self.input.clear_turn()
-        if event.type == "control.mute" and self.controller.muted and self.pipeline:
+        if accepted and event.type == "control.mute" and self.controller.muted and self.pipeline:
             self.reset_recognition()
         self.apply(effects)
 
@@ -221,7 +228,8 @@ class RoomRuntime:
                 self.timings.append(
                     {
                         "code": (
-                            "pipeline_production_done" if self.pipeline else "fixture_production_done"
+                            "pipeline_production_done"
+                            if self.pipeline else "fixture_production_done"
                         ),
                         "duration_ms": round((time.monotonic() - started) * 1000),
                     }
@@ -279,7 +287,12 @@ class RoomRuntime:
 
     async def ticker(self) -> None:
         while not self.closed:
+            previous = self.controller.candidate
             self.apply(self.controller.tick(time.monotonic()))
+            if self.controller.candidate is None:
+                self.floor_open.set()
+                if previous is not None and self.pipeline:
+                    self.reset_recognition()
             await asyncio.sleep(0.02)
 
     async def start(self) -> None:

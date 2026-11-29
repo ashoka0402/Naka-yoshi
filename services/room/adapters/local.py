@@ -1,6 +1,7 @@
 """Opt-in resident local inference; no model downloads or network fallback."""
 
 import asyncio
+import importlib.util
 import io
 import os
 import wave
@@ -14,6 +15,9 @@ from .contracts import ProcessingPolicy, SpeechClause
 class LocalPipeline:
     def __init__(self):
         ProcessingPolicy().authorize("local_pipeline")
+        for module in ("faster_whisper", "llama_cpp", "piper", "numpy"):
+            if importlib.util.find_spec(module) is None:
+                raise ValueError("missing_local_inference_dependency")
         self.whisper_path = self._path("NAKAYOSHI_WHISPER_DIR", directory=True)
         self.llm_path = self._path("NAKAYOSHI_LLM_GGUF")
         self.voice_paths = {

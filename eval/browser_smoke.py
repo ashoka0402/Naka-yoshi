@@ -100,13 +100,17 @@ def main():
             page.goto(args.url)
             page.get_by_label("Audio transport").select_option(args.transport)
             expect(page.get_by_role("link", name="Nakayoshi home")).to_be_visible()
-            expect(page.locator(".seat h2")).to_have_text(["Kaito", "Shin", "Yuki", "Sakura", "You"])
+            expect(page.locator(".seat h2")).to_have_text(
+                ["Kaito", "Shin", "Yuki", "Sakura", "You"]
+            )
             page.get_by_label("Experimental mic interruptions").uncheck()
             page.get_by_role("button", name="Join the room").click()
             expect(page.get_by_role("button", name="Mute mic", exact=True)).to_be_visible(
                 timeout=10000
             )
-            expect(page.locator(".seat h2")).to_have_text(["Kaito", "Shin", "Yuki", "Sakura", "You"])
+            expect(page.locator(".seat h2")).to_have_text(
+                ["Kaito", "Shin", "Yuki", "Sakura", "You"]
+            )
             assert page.evaluate("window.__streams.length") == 1
             assert page.evaluate("window.__contexts.length") == 1
             assert page.locator("audio").count() == 0

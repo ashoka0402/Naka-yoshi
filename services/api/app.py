@@ -2,6 +2,7 @@
 
 import asyncio
 import importlib.util
+import os
 import secrets
 import time
 from contextlib import asynccontextmanager, suppress
@@ -50,11 +51,20 @@ local_pipeline = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    yield
-    for session in list(rooms.values()):
-        if session.runtime:
-            await session.runtime.close()
-    rooms.clear()
+    global local_pipeline
+    try:
+        if os.getenv("NAKAYOSHI_PREWARM") == "1":
+            from services.room.adapters.local import LocalPipeline
+
+            local_pipeline = LocalPipeline()
+            await local_pipeline.warm()
+        yield
+    finally:
+        for session in list(rooms.values()):
+            if session.runtime:
+                await session.runtime.close()
+        rooms.clear()
+        local_pipeline = None
 
 
 app = FastAPI(title="Nakayoshi · local interruption lab", lifespan=lifespan)
@@ -72,6 +82,7 @@ async def health():
         "ok": True,
         "profile": "local_fixture",
         "inference": "prerecorded",
+        "local_pipeline_warmed": bool(local_pipeline and local_pipeline.models is not None),
         "external_audio": False,
         "external_text": False,
         "billable_inference": False,
