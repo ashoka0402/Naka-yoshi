@@ -1,13 +1,14 @@
 """Opt-in resident local inference; no model downloads or network fallback."""
+
 import asyncio
 import io
 import os
 import wave
 from pathlib import Path
 
-from .contracts import ProcessingPolicy, SpeechClause
 from ..controller import SAMPLE_RATE
 from ..routing import ROSTER
+from .contracts import ProcessingPolicy, SpeechClause
 
 
 class LocalPipeline:

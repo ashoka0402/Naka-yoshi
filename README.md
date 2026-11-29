@@ -162,6 +162,24 @@ browser behavior and acoustic cutoff remain unverified here. See
 | Privacy | Ephemeral input/context; no raw audio or conversation in diagnostics or disk writes |
 | Provider choice | Local fixtures only; policy denies external audio/text and billable fallback by default |
 
+## Continuous integration
+
+[GitHub Actions](https://github.com/ashoka0402/Naka-yoshi/actions/workflows/ci.yml)
+runs on pushes to main, pull requests targeting main, and manual dispatches.
+The three jobs run the Python/RTC SDK tests and actual HTTP/WebSocket smoke,
+the TypeScript/worklet tests and production build with a real Chromium
+browser, and a checksum-pinned local LiveKit SFU/Opus integration.
+A blocked integration or failed assertion fails its job; no checked-in
+historical validation report is accepted as proof of a new run. Generated
+reports and logs are attached to each run where available.
+
+Unit tests use controlled inputs and some explicit test doubles to exercise
+actual application code; these are not real inference tests. Browser and RTC
+smokes use synthetic input and do not measure acoustic behavior. The optional
+local AI profile requires separately installed weights and is not exercised
+by this hosted CI. Do not interpret a green workflow as validation of real
+STT/LLM/TTS, Hindi–English quality, acoustic latency, or device behavior.
+
 ## Checks
 
 ```sh

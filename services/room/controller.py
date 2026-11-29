@@ -279,7 +279,9 @@ class RoomController:
     def _commit_human(self, text, now, *, tapped=None, mode="direct", evidence="typed"):
         self._invalidate("superseded")
         self.revision += 1
-        self.ledger.append(LedgerEntry("human", "you", text.strip(), self.revision, evidence=evidence))
+        self.ledger.append(
+            LedgerEntry("human", "you", text.strip(), self.revision, evidence=evidence)
+        )
         speakers, reason = select_speakers(
             text, tapped=tapped, mode=mode, last_speaker=self.last_speaker,
             last_spoken=self.last_spoken,

@@ -6,8 +6,8 @@ browser's independent gate. Queues are bounded; slow consumers fail closed.
 """
 
 import asyncio
-import math
 import json
+import math
 import struct
 import time
 from collections import deque
@@ -220,7 +220,9 @@ class RoomRuntime:
                 self.apply(self.controller.done(grant, time.monotonic()))
                 self.timings.append(
                     {
-                        "code": "pipeline_production_done" if self.pipeline else "fixture_production_done",
+                        "code": (
+                            "pipeline_production_done" if self.pipeline else "fixture_production_done"
+                        ),
                         "duration_ms": round((time.monotonic() - started) * 1000),
                     }
                 )

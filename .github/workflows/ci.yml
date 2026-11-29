@@ -1,0 +1,134 @@
+name: Nakayoshi CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  PYTHONUNBUFFERED: '1'
+
+jobs:
+  backend:
+    name: Python lint, tests and real WebSocket smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install backend and native RTC SDK
+        run: python -m pip install -e '.[dev,rtc]'
+      - name: Require RTC test dependencies
+        run: python -c 'import livekit.rtc, livekit.api'
+      - name: Lint
+        run: python -m ruff check services scripts eval
+      - name: Run repository Python tests
+        run: |
+          mkdir -p artifacts
+          python -m pytest -ra --strict-markers --junitxml=artifacts/pytest.xml
+      - name: Run live ASGI HTTP and WebSocket smoke
+        run: python eval/wire_smoke.py --start-api
+      - name: Upload generated backend reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-reports
+          path: artifacts/
+          if-no-files-found: warn
+
+  frontend:
+    name: TypeScript, worklet tests, build and real Chromium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install locked frontend dependencies
+        run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Run repository Vitest suite
+        run: npm test
+      - name: Build production client
+        run: npm run build
+      - name: Install backend and browser runner
+        run: python -m pip install -e '.[dev,browser]'
+      - name: Install actual Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Exercise production client against live API
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          python -m uvicorn services.api.app:app --host 127.0.0.1 --port 8000 --no-access-log >artifacts/browser-api.log 2>&1 &
+          api=$!
+          npm run start --workspace=apps/web >artifacts/browser-web.log 2>&1 &
+          web=$!
+          trap 'kill "$api" "$web" 2>/dev/null || true' EXIT
+          for url in http://127.0.0.1:8000/health http://127.0.0.1:3000; do
+            curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 --max-time 5 "$url" >/dev/null
+          done
+          python eval/browser_smoke.py
+      - name: Upload generated browser reports and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-reports
+          path: artifacts/
+          if-no-files-found: warn
+
+  livekit:
+    name: Real LiveKit SFU and Opus integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install backend and RTC SDK
+        run: python -m pip install -e '.[dev,rtc]'
+      - name: Install checksum-verified LiveKit server
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=livekit_1.13.11_linux_amd64.tar.gz
+          mkdir -p "$RUNNER_TEMP/livekit"
+          cd "$RUNNER_TEMP/livekit"
+          curl --fail --location --silent --show-error --retry 3 "https://github.com/livekit/livekit/releases/download/v1.13.11/$archive" -o "$archive"
+          echo "1e9ee90ca301e1842b2887fc77cb122759756a9c8aeb4334ee91de3325ec43fb  $archive" | sha256sum --check
+          tar -xzf "$archive"
+          test -x livekit-server
+      - name: Run real local RTC integration
+        run: python eval/livekit_smoke.py --server "$RUNNER_TEMP/livekit/livekit-server" --start-api
+      - name: Upload generated RTC report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: livekit-reports
+          path: artifacts/
+          if-no-files-found: warn

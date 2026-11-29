@@ -1,17 +1,22 @@
-"""Model-free regression tests for the optional local turn path."""
+"""Controller/endpoint unit tests, not model-inference integration tests."""
+
 import asyncio
 
+from services.room.adapters.fixture import load_fixture
 from services.room.runtime import RoomRuntime
 
 
-class FakePipeline:
+class StubRecognitionWithFixturePlayback:
     async def recognize(self, audio):
         assert audio
         return "Shin, hello"
 
+    async def reply(self, context, speaker):
+        return load_fixture(speaker)
+
 
 async def test_confirmed_utterance_routes_without_client_sequence(d):
-    runtime = RoomRuntime(d.room, None, FakePipeline())
+    runtime = RoomRuntime(d.room, None, StubRecognitionWithFixturePlayback())
     runtime.push_input(b"\x10\x10" * 480)
     runtime.dispatch(d.event("interrupt.candidate", {
         "candidate": "speech", "input_sample": 0, "played_samples": 0,
