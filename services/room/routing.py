@@ -61,3 +61,33 @@ def select_speakers(
         return [last_speaker], "continuity"
     spoken = last_spoken or {}
     return [min(IDS, key=lambda p: (spoken.get(p, -1), IDS.index(p)))], "fair_tie"
+
+
+# Small, transparent topic affinities; not a claim of semantic understanding.
+TOPIC_WORDS = {
+    "mira": {"feel", "feeling", "friend", "family", "remember", "sad", "happy", "worry"},
+    "kabir": {"funny", "joke", "game", "meme", "weird", "fun", "laugh"},
+    "anya": {"why", "story", "travel", "movie", "anime", "music", "curious"},
+    "rohan": {"plan", "build", "work", "study", "fix", "idea", "project", "how"},
+}
+
+
+def social_speaker(text: str, *, previous=None, counts=None, preferred=None) -> FriendId:
+    """Select one participant, respecting explicit addresses and avoiding repeats."""
+    if preferred and preferred != previous:
+        return preferred
+    value = re.sub(r'["“][^"”]*["”]', "", text.lower()).strip()
+    addressed, reason = select_speakers(value)
+    if reason == "vocative" and addressed[0] != previous:
+        return addressed[0]
+    words = set(re.findall(r"\w+", value))
+    counts = counts or {}
+    candidates = [friend for friend in IDS if friend != previous]
+    return max(
+        candidates,
+        key=lambda friend: (
+            len(words & TOPIC_WORDS[friend]) - 2 * counts.get(friend, 0),
+            -counts.get(friend, 0),
+            -IDS.index(friend),
+        ),
+    )

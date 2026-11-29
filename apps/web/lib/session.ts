@@ -7,6 +7,7 @@ export type Persona = { id: FriendId; name: string; description: string; voice: 
 export type Snapshot = {
   room: string; incarnation: string; revision: number; roster: Persona[];
   active: { grant: string; speaker: FriendId; binding: string | null; ready: boolean } | null;
+  social_mode?: "social" | "spectator" | null; social_remaining?: number;
   pending: FriendId[]; muted: boolean; ended: boolean; profile: "local_fixture" | "local_pipeline";
 };
 export type Trace = { ms: number; code: string };
@@ -279,7 +280,7 @@ export class RoomSession {
     }
   }
 
-  commit(text: string, friend: FriendId | null = null, mode: "direct" | "round" = "direct") {
+  commit(text: string, friend: FriendId | null = null, mode: "direct" | "round" | "social" | "spectator" = "direct") {
     this.stop();
     this.send({ type: "input.commit", payload: { text, friend, mode } });
   }

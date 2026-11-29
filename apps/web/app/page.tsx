@@ -40,6 +40,7 @@ export default function Home() {
   const [level, setLevel] = useState(0);
   const [text, setText] = useState("");
   const [target, setTarget] = useState<FriendId | null>(null);
+  const [conversationMode, setConversationMode] = useState<"direct" | "social" | "spectator">("direct");
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [traces, setTraces] = useState<Trace[]>([]);
   const [error, setError] = useState("");
@@ -75,13 +76,13 @@ export default function Home() {
 
   function invite(persona: Persona) {
     setTarget(persona.id);
-    if (connected) session.current?.commit(`Hey ${persona.name}, this is a handoff test.`, persona.id);
+    if (connected && profile === "local_fixture") session.current?.commit(`Hey ${persona.name}, this is a handoff test.`, persona.id);
   }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim()) return;
-    session.current?.commit(text.trim(), target);
+    session.current?.commit(text.trim(), target, profile === "local_pipeline" ? conversationMode : "direct");
     setText("");
   }
 
@@ -118,7 +119,7 @@ export default function Home() {
 
       <div className="room-message" aria-live="polite">
         {speaker ? <><span className="pulse"/>{roster.find((p) => p.id === speaker)?.name} has the floor. Speak or press Stop to take it.</>
-          : connected ? <><span className="soft-dot"/>You have the floor. Invite a friend to test a reply.</>
+          : connected ? <><span className="soft-dot"/>{snapshot?.social_mode ? "Friends are taking turns. Speak or press Stop to join in." : profile === "local_pipeline" ? "You have the floor. Speak or choose a topic." : "You have the floor. Invite a friend to test a reply."}</>
           : "A little less typing. A little more being heard."}
       </div>
       <div className="controls">
@@ -158,12 +159,21 @@ export default function Home() {
 
     <section className="conversation" aria-label="Typed routing and playback captions">
       <div className="section-label"><span>ROUTING & CAPTIONS</span><span>Ephemeral · cleared when you rejoin</span></div>
+      {profile === "local_pipeline" && <label className="vad-option">
+        <span>Conversation mode</span>
+        <select aria-label="Conversation mode" value={conversationMode}
+          onChange={(e) => setConversationMode(e.target.value as typeof conversationMode)}>
+          <option value="direct">Talk to one friend</option>
+          <option value="social">Group conversation · up to 4 turns</option>
+          <option value="spectator">Spectator · listen to friends</option>
+        </select>
+      </label>}
       <form onSubmit={submit} className="composer">
         <select value={target || "auto"} onChange={(e) => setTarget(e.target.value === "auto" ? null : e.target.value as FriendId)} aria-label="Address a friend">
           <option value="auto">Auto route</option>{roster.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <input value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} disabled={!connected}
-          placeholder="Try: Wait, Shin, it was the introduction." aria-label="Typed turn for routing test"/>
+          placeholder={profile === "local_pipeline" && conversationMode !== "direct" ? "Choose a topic for the friends" : "Try: Wait, Shin, it was the introduction."} aria-label="Typed turn for routing test"/>
         <button disabled={!connected || !text.trim()} type="submit" aria-label="Send typed test turn"><Icon name="arrow"/></button>
       </form>
       <div className="captions" aria-live="polite">

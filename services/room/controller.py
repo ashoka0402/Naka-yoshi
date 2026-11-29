@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from .protocol import ClientEvent, FriendId
-from .routing import ROSTER, select_speakers
+from .routing import ROSTER, select_speakers, social_speaker
 
 SAMPLE_RATE = 24_000
 
@@ -77,6 +77,9 @@ class RoomController:
         self.candidate: Interruption | None = None
         self.invitations: deque[FriendId] = deque()
         self.next_at: float | None = None
+        self.social_mode: str | None = None
+        self.social_remaining = 0
+        self.social_counts: dict[FriendId, int] = {}
         self.ended = False
         self.muted = False
         self.last_speaker: FriendId | None = None
@@ -101,6 +104,8 @@ class RoomController:
                 "ready": self.active.ready,
             },
             "pending": list(self.invitations),
+            "social_mode": self.social_mode,
+            "social_remaining": self.social_remaining,
             "muted": self.muted,
             "ended": self.ended,
             "profile": self.profile,
@@ -163,12 +168,20 @@ class RoomController:
         self.invitations.clear()
         self.next_at = None
         self.candidate = None
+        self._end_social()
+
+    def _end_social(self) -> None:
+        self.social_mode = None
+        self.social_remaining = 0
+        self.social_counts.clear()
 
     def _grant_next(self, now: float) -> None:
         if self.ended or self.active or self.candidate or not self.invitations:
             return
         self.generation += 1
         friend = self.invitations.popleft()
+        if self.social_mode:
+            self.social_counts[friend] = self.social_counts.get(friend, 0) + 1
         grant = f"{self.incarnation}:{self.generation}"
         self.active = Reply(grant, friend, self.revision)
         self.next_at = None
@@ -182,6 +195,18 @@ class RoomController:
                 self.last_speaker = r.speaker
                 self.last_spoken[r.speaker] = self.revision
             self._finish("drained")
+            if self.social_mode:
+                # Only playback-supported statements may trigger another friend.
+                entry = self.ledger[-1] if self.ledger else None
+                if self.social_remaining and entry and entry.grant == r.id:
+                    friend = social_speaker(
+                        entry.text, previous=r.speaker, counts=self.social_counts
+                    )
+                    self.social_remaining -= 1
+                    self.invitations.append(friend)
+                    self._emit("routing.selected", speakers=[friend], reason="social_handoff")
+                else:
+                    self._end_social()
             # A candidate in the gap pauses the invited round as well.
             self.next_at = now + self.listen_window if self.invitations else None
 
@@ -204,6 +229,9 @@ class RoomController:
         if kind == "input.commit":
             if not p.text.strip():
                 self._emit("diagnostic", code="empty_turn")
+                return self._take()
+            if p.mode in {"social", "spectator"} and self.profile != "local_pipeline":
+                self._emit("diagnostic", code="social_requires_local_pipeline")
                 return self._take()
             self._commit_human(p.text, now, tapped=p.friend, mode=p.mode)
         elif kind == "control.end":
@@ -279,12 +307,20 @@ class RoomController:
     def _commit_human(self, text, now, *, tapped=None, mode="direct", evidence="typed"):
         self._invalidate("superseded")
         self.revision += 1
+        if mode in {"social", "spectator"}:
+            self.social_mode = mode
+            # Total budget is four grants, including the first speaker.
+            self.social_remaining = 3
+            evidence = "spectator_topic" if mode == "spectator" else "social_topic"
+            speakers = [social_speaker(text, preferred=tapped)]
+            reason = mode
+        else:
+            speakers, reason = select_speakers(
+                text, tapped=tapped, mode=mode, last_speaker=self.last_speaker,
+                last_spoken=self.last_spoken,
+            )
         self.ledger.append(
             LedgerEntry("human", "you", text.strip(), self.revision, evidence=evidence)
-        )
-        speakers, reason = select_speakers(
-            text, tapped=tapped, mode=mode, last_speaker=self.last_speaker,
-            last_spoken=self.last_spoken,
         )
         self.invitations.extend(speakers)
         self._emit("routing.selected", speakers=speakers, reason=reason)

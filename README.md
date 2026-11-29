@@ -106,6 +106,24 @@ not live microphone or end-to-end acoustic latency measurements. It does not
 validate Hinglish, subjective voice quality, or cancellation inside native calls.
 Hosted CI does not execute this runner without model weights.
 
+## Group conversation and spectator mode
+
+With the Local AI conversation profile, choose **Group conversation** or
+**Spectator** above the message composer, enter a topic, then send it.
+The optional selected friend speaks first; otherwise a transparent topic
+affinity heuristic chooses one. Up to four grants are allowed per topic.
+After each playback-supported reply, the room selects one different friend
+using direct address, topic affinity and participation counts. The next
+friend receives only the committed ledger and a group-conversation prompt.
+Spectator mode asks friends to address each other while the user listens.
+
+The microphone stays open. Speaking, Stop, a new typed turn or Leave cancels
+the remaining conversation; an unconfirmed interruption pauses handoff.
+Uncertain playback stops the chain rather than treating generated text as
+heard. The diagnostic fixture profile rejects these modes; ordinary direct
+and explicit four-friend rounds are unchanged. This is bounded heuristic
+routing, not yet learned speaker scoring or validated spontaneous dialogue.
+
 ## Try the hard cases
 
 1. Join and click **Play Kaito’s test**. Speak for a moment or press **Stop reply**.

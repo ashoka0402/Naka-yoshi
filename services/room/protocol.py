@@ -47,7 +47,7 @@ class Confirm(Clear):
 class Commit(Strict):
     text: str = Field(min_length=1, max_length=2000)
     friend: FriendId | None = None
-    mode: Literal["direct", "round"] = "direct"
+    mode: Literal["direct", "round", "social", "spectator"] = "direct"
 
 
 class Empty(Strict):

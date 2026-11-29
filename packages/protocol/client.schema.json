@@ -206,7 +206,9 @@
           "default": "direct",
           "enum": [
             "direct",
-            "round"
+            "round",
+            "social",
+            "spectator"
           ],
           "title": "Mode",
           "type": "string"

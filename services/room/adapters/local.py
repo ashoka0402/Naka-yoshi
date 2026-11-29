@@ -141,6 +141,17 @@ class LocalPipeline:
                      f"You are {persona.name}, an AI friend. {persona.description} "
                      "Speak naturally in one or two short sentences. Match the user's language. "
                      "Do not impersonate a human or claim to have heard unprovided audio."}]
+        topic = next((item for item in reversed(context) if item.role == "human"), None)
+        if topic and topic.evidence in {"social_topic", "spectator_topic"}:
+            messages[0]["content"] += (
+                " This is a short group conversation among AI friends. Respond to the "
+                "latest speaker or the chosen topic, with your own opinion. Do not repeat "
+                "the previous reply or take over another character's voice."
+            )
+            if topic.evidence == "spectator_topic":
+                messages[0]["content"] += (
+                    " The human is listening; talk to the other friends, not at the human."
+                )
         for item in context[-10:]:
             name = next((p.name for p in ROSTER if p.id == item.speaker), item.speaker)
             # Keep other friends' statements labelled, not attributed to this persona.
