@@ -66,3 +66,13 @@ endpoint and one speculative recognition snapshot are covered by PCM decision
 and runtime tests. No model timing, VAD accuracy, or end-to-end latency claim
 is made. Early recognition is invalidated on resumed speech, and only a final
 endpoint can commit a transcript. Speculative dialogue and TTS are not enabled.
+
+## Predictive local speech and multilingual evaluation
+
+[CI run 46303687015](https://github.com/ashoka0402/Naka-yoshi/actions/runs/46303687015)
+passed all three jobs before this change. Prediction is limited to one stream
+with a bounded queue, private until final recognized context and speaker match.
+Tests use real control/queue/metric logic with clearly identified fixture audio.
+The multilingual runner needs actual consented Hindi/Hinglish reference WAVs
+and local models; no results, language-quality claims or latency gains are
+reported until those inputs are supplied and execution succeeds.

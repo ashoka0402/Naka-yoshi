@@ -18,9 +18,11 @@ from fastapi import WebSocket
 
 from .adapters.fixture import load_fixture
 from .audio_input import InputBuffer
-from .controller import SAMPLE_RATE, Clause, Effect, RoomController
+from .controller import SAMPLE_RATE, Clause, Effect, LedgerEntry, RoomController
 from .endpoint import AdaptiveEndpoint
+from .prediction import Prediction
 from .protocol import ClientEvent
+from .routing import select_speakers
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,7 @@ class RoomRuntime:
         self.confirmed_input = False
         self.endpoint = AdaptiveEndpoint()
         self.speculation: asyncio.Task | None = None
+        self.prediction: Prediction | None = None
         self.early_tasks: set[asyncio.Task] = set()
         self.continuation_candidate = False
         self.outbox: asyncio.Queue[Outbound] = asyncio.Queue(maxsize=12)
@@ -76,7 +79,7 @@ class RoomRuntime:
         except asyncio.QueueFull as error:
             raise SlowConsumer("bounded_output_queue_full") from error
 
-    def apply(self, effects: list[Effect]) -> None:
+    def apply(self, effects: list[Effect], prediction: Prediction | None = None) -> None:
         for effect in effects:
             grant = effect.grant
             if effect.kind == "cancel" and grant:
@@ -88,9 +91,14 @@ class RoomRuntime:
             elif effect.kind == "start" and grant:
                 ready = asyncio.Event()
                 self.readiness[grant] = ready
+                candidate = prediction
+                prediction = None
                 task = asyncio.create_task(
-                    self.produce(grant, effect.data["speaker"], ready), name=f"reply:{grant}"
+                    self.produce(grant, effect.data["speaker"], ready, candidate),
+                    name=f"reply:{grant}",
                 )
+                if candidate:
+                    task.add_done_callback(lambda _, p=candidate: p.cancel())
                 task.add_done_callback(self._observe_producer)
                 self.producers[grant] = task
                 self.all_producers.add(task)
@@ -155,14 +163,18 @@ class RoomRuntime:
             self.speculation.cancel()
             self.speculation = None
             self.timings.append({"code": "early_recognition_discarded"})
+        if self.prediction:
+            self.prediction.cancel()
+            self.prediction = None
+            self.timings.append({"code": "prediction_discarded"})
 
-    def reset_recognition(self, *, preserve=None):
+    def reset_recognition(self, *, preserve=None, preserve_prediction=None):
         if self.recognition_task:
             self.recognition_task.cancel()
             self.recognition_task = None
         self.cancel_speculation()
         for task in self.early_tasks:
-            if task is not preserve:
+            if task is not preserve and task is not preserve_prediction:
                 task.cancel()
         self.confirmed_input = False
         self.continuation_candidate = False
@@ -196,15 +208,42 @@ class RoomRuntime:
         elif decision.action == "final":
             audio = bytes(self.input.utterance)
             early, self.speculation = self.speculation, None
-            self.reset_recognition(preserve=early)
+            prediction, self.prediction = self.prediction, None
+            self.reset_recognition(
+                preserve=early, preserve_prediction=prediction.task if prediction else None
+            )
             self.recognition_task = asyncio.create_task(
-                self.recognize(audio, self.controller.revision, early)
+                self.recognize(audio, self.controller.revision, early, prediction)
             )
 
     async def early_recognize(self, audio):
         started = time.monotonic()
         try:
-            return await self.pipeline.recognize(audio)
+            text = await self.pipeline.recognize(audio)
+            controller = self.controller
+            # Only an early transcript still owned by this confirmed utterance
+            # may begin generation. No media grant or ledger mutation happens here.
+            if (
+                text.strip() and self.speculation is asyncio.current_task()
+                and self.confirmed_input and not self.closed and not controller.ended
+                and not controller.muted and not controller.active and not controller.candidate
+                and controller.profile == "local_pipeline"
+            ):
+                speakers, _ = select_speakers(
+                    text[:2000], last_speaker=controller.last_speaker,
+                    last_spoken=controller.last_spoken,
+                )
+                revision = controller.revision + 1
+                context = (*controller.context()[-9:], LedgerEntry(
+                    "human", "you", text[:2000].strip(), revision, evidence="recognized"
+                ))
+                self.prediction = Prediction.start(
+                    self.pipeline, revision, context, speakers[0]
+                )
+                self.early_tasks.add(self.prediction.task)
+                self.prediction.task.add_done_callback(self.early_tasks.discard)
+                self.timings.append({"code": "prediction_started"})
+            return text
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -215,7 +254,8 @@ class RoomRuntime:
                 "duration_ms": round((time.monotonic() - started) * 1000),
             })
 
-    async def recognize(self, audio, revision, early=None):
+    async def recognize(self, audio, revision, early=None, prediction=None):
+        adopted = False
         try:
             # No transcript is visible or committed until the endpoint is final.
             text = await early if early is not None else ""
@@ -224,19 +264,34 @@ class RoomRuntime:
             else:
                 text = await self.pipeline.recognize(audio)
             if not self.closed and self.recognition_task is asyncio.current_task():
-                self.apply(self.controller.commit_recognized(text, revision, time.monotonic()))
+                effects = self.controller.commit_recognized(text, revision, time.monotonic())
+                active = self.controller.active
+                if (
+                    prediction and effects and active and prediction.matches(
+                        self.controller.revision, self.controller.context(), active.speaker
+                    )
+                ):
+                    self.apply(effects, prediction)
+                    adopted = True
+                    self.timings.append({"code": "prediction_adopted"})
+                else:
+                    self.apply(effects)
         except asyncio.CancelledError:
             raise
         except Exception:
             if not self.closed:
                 self.event("diagnostic", {"code": "recognition_failed"})
         finally:
+            if prediction and not adopted:
+                prediction.cancel()
             if early is not None and not early.done():
                 early.cancel()
             if self.recognition_task is asyncio.current_task():
                 self.recognition_task = None
 
-    async def produce(self, grant: str, speaker: str, ready: asyncio.Event) -> None:
+    async def produce(
+        self, grant: str, speaker: str, ready: asyncio.Event, prediction=None
+    ) -> None:
         started = time.monotonic()
         try:
             # Loading is bounded, local, and cached. Keep even first disk I/O off the loop.
@@ -258,7 +313,7 @@ class RoomRuntime:
                 return
             offset = 0
             deadline = time.monotonic()
-            async with aclosing(self.reply_clauses(speaker, fixtures)) as clauses:
+            async with aclosing(self.reply_clauses(speaker, fixtures, prediction)) as clauses:
                 async for clause in clauses:
                     if not self.controller.current(grant):
                         return
@@ -312,11 +367,26 @@ class RoomRuntime:
             # Do not copy exception strings: provider failures may contain private input.
             self.apply(self.controller.fail(grant, "producer_failed"))
         finally:
+            if prediction:
+                prediction.cancel()
             if self.producers.get(grant) is asyncio.current_task():
                 self.producers.pop(grant, None)
             self.readiness.pop(grant, None)
 
-    async def reply_clauses(self, speaker, fixtures):
+    async def reply_clauses(self, speaker, fixtures, prediction=None):
+        if prediction:
+            emitted = False
+            try:
+                async for clause in prediction.clauses():
+                    emitted = True
+                    yield clause
+                if emitted:
+                    return
+            except RuntimeError:
+                if emitted:
+                    raise
+            # A failed prediction before any audio was exposed can retry normally.
+            prediction.cancel()
         if self.pipeline:
             stream = self.pipeline.stream_reply(self.controller.context(), speaker)
             async with aclosing(stream):

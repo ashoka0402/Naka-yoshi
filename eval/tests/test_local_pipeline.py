@@ -82,3 +82,26 @@ async def test_early_transcript_is_not_committed_before_final_endpoint(d):
     assert d.room.context()[-1].text == "Shin, hello"
     assert any(item["code"] == "early_recognition_reused" for item in runtime.timings)
     await runtime.close()
+
+
+async def test_prediction_is_private_and_adopted_only_at_final_endpoint(d):
+    d.room.profile = "local_pipeline"
+    runtime = RoomRuntime(d.room, None, StubRecognitionWithFixturePlayback())
+    runtime.push_input(b"\x10\x10" * 480)
+    runtime.dispatch(d.event("interrupt.candidate", {
+        "candidate": "speech", "input_sample": 0, "played_samples": 0,
+    }))
+    runtime.dispatch(d.event("interrupt.confirm", {
+        "candidate": "speech", "reason": "sustained_speech",
+    }))
+    for _ in range(12):
+        runtime.push_input(bytes(960))
+    await runtime.speculation
+    assert runtime.prediction is not None
+    assert d.room.active is None and not d.room.context()
+    for _ in range(13):
+        runtime.push_input(bytes(960))
+    await runtime.recognition_task
+    assert d.room.active.speaker == "kabir"
+    assert any(item["code"] == "prediction_adopted" for item in runtime.timings)
+    await runtime.close()

@@ -78,7 +78,13 @@ recognition job starts at 240 ms of quiet; a resumed voice invalidates it and
 extends the final endpoint. A successful early transcript is reused only after
 the final endpoint, never spoken or committed speculatively. Empty/failed early
 recognition falls back to a full utterance. This is an experimental heuristic,
-not a validated VAD or partial-transcript stability model.
+not a validated VAD or partial-transcript stability model. When early recognition
+finishes before the final endpoint, the runtime starts one private LLM/TTS
+stream. It can retain one queued sentence and never sends audio, captions or
+grants before the final endpoint. Adoption requires an exact match of the
+committed context, revision and selected speaker. Resumed speech, Stop, Mute,
+Leave or a new turn invalidates the candidate; if it fails before yielding any
+audio, ordinary streaming is retried. Native calls may still take time to exit.
 Use headphones. Missing models or inference errors never fall back to paid APIs.
 
 The model receives only the bounded shared ledger. A single native inference
@@ -108,8 +114,34 @@ to `artifacts/local-inference-smoke.json`. It reports model warmup, recognition,
 first synthesized sentence, combined dialogue/synthesis wall time and generated
 audio duration; these are
 not live microphone or end-to-end acoustic latency measurements. It does not
-validate Hinglish, subjective voice quality, or cancellation inside native calls.
+validate subjective voice quality or cancellation inside native calls.
 Hosted CI does not execute this runner without model weights.
+
+### Hindi and Hinglish reference evaluation
+
+Use consented, manually transcribed recordings in 24 kHz mono PCM16 WAV,
+up to 20 seconds each. Create a JSON list with at least one Hindi and one
+code-switched recording; choose any of the four configured persona names.
+Example manifest structure (paths are examples, not supplied audio):
+
+```json
+[
+  {"language":"hi","speaker":"Kaito","wav":"hindi.wav","reference":"आज मौसम अच्छा है"},
+  {"language":"hinglish","speaker":"Yuki","wav":"hinglish.wav","reference":"आज Python पढ़ना है"}
+]
+```
+
+```sh
+python eval/local_inference_smoke.py --multilingual-manifest /path/to/cases.json
+```
+
+The runner preserves Devanagari combining marks in WER, requires both
+languages, validates reference WAV format, checks reply script coverage, and
+measures synthesized speech round-trip recognition error. It fails on missing
+recordings or failed quality thresholds (input WER > 0.50 or output WER > 0.65).
+Round-trip ASR is a proxy, not a human pronunciation or code-switching quality
+assessment. No multilingual audio or model weights are bundled, and the
+multilingual validation has not yet been run.
 
 ## Group conversation and spectator mode
 
