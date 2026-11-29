@@ -1,0 +1,71 @@
+services:
+  gateway:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      NAKAYOSHI_SITE: ${NAKAYOSHI_SITE:?Set the HTTPS hostname}
+      NAKAYOSHI_OWNER: ${NAKAYOSHI_OWNER:?Set the owner username}
+      NAKAYOSHI_PASSWORD_HASH: ${NAKAYOSHI_PASSWORD_HASH:?Set a Caddy password hash}
+      NAKAYOSHI_PROXY_TOKEN: ${NAKAYOSHI_PROXY_TOKEN:?Generate a random proxy token}
+    volumes:
+      - ./infra/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - gateway_data:/data
+      - gateway_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    networks: [edge, private]
+  api:
+    build:
+      context: .
+      dockerfile: infra/deploy/api.Dockerfile
+      args:
+        INSTALL_LOCAL: ${INSTALL_LOCAL:-0}
+    restart: unless-stopped
+    environment:
+      NAKAYOSHI_DEPLOYMENT: "1"
+      NAKAYOSHI_PUBLIC_ORIGIN: https://${NAKAYOSHI_SITE:?Set hostname}
+      NAKAYOSHI_PROXY_TOKEN: ${NAKAYOSHI_PROXY_TOKEN:?Generate a random proxy token}
+      NAKAYOSHI_PREWARM: ${NAKAYOSHI_PREWARM:-0}
+      NAKAYOSHI_WHISPER_DIR: /models/whisper
+      NAKAYOSHI_LLM_GGUF: /models/dialogue.gguf
+      NAKAYOSHI_VOICE_KAITO: /models/kaito.onnx
+      NAKAYOSHI_VOICE_SHIN: /models/shin.onnx
+      NAKAYOSHI_VOICE_YUKI: /models/yuki.onnx
+      NAKAYOSHI_VOICE_SAKURA: /models/sakura.onnx
+    volumes:
+      - ${NAKAYOSHI_MODELS_DIR:-./models}:/models:ro
+    networks: [private]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
+  web:
+    build:
+      context: .
+      dockerfile: infra/deploy/web.Dockerfile
+    restart: unless-stopped
+    networks: [private]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+volumes:
+  gateway_data:
+  gateway_config:
+networks:
+  edge:
+  private:
+    internal: true

@@ -94,3 +94,12 @@ logic. Roster tests use the actual reducer and FastAPI request/WS boundary.
 These do not certify native model recovery, long-call load, or acoustic quality.
 No external provider or paid fallback is configured. Private rooms are
 session-local, not cross-call persistent or multi-user authenticated sessions.
+
+## Deployment preparation
+
+[CI run 46311480464](https://github.com/ashoka0402/Naka-yoshi/actions/runs/46311480464)
+passed all three jobs before this change. Deployment adds a fourth CI job that
+builds real diagnostic containers, verifies Basic Auth and HTTPS, and connects
+over an authenticated WSS room. A publicly trusted certificate, actual local
+model image and live external deployment are not yet verified. This is a
+single-owner configuration, not public multi-user production certification.

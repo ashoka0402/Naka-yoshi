@@ -132,3 +132,35 @@ jobs:
           name: livekit-reports
           path: artifacts/
           if-no-files-found: warn
+
+  deployment:
+    name: Docker HTTPS gateway and authenticated WebSocket
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build and exercise real deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NAKAYOSHI_SITE=localhost
+          export NAKAYOSHI_OWNER=ci-owner
+          export CI_GATEWAY_PASSWORD="$(openssl rand -hex 24)"
+          export NAKAYOSHI_PROXY_TOKEN="$(openssl rand -hex 32)"
+          export NAKAYOSHI_PASSWORD_HASH="$(docker run --rm caddy:2.10-alpine caddy hash-password --plaintext "$CI_GATEWAY_PASSWORD")"
+          mkdir -p models artifacts
+          trap 'docker compose logs >artifacts/deployment.log 2>&1; docker compose down -v' EXIT
+          docker compose up --build -d --wait
+          curl --insecure --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 2 --user "$NAKAYOSHI_OWNER:$CI_GATEWAY_PASSWORD" https://localhost/health >/dev/null
+          python -m pip install -e '.[dev]'
+          python eval/deployment_smoke.py
+      - name: Upload deployment logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-reports
+          path: artifacts/
+          if-no-files-found: warn

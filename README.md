@@ -13,6 +13,12 @@ Choose diagnostic PCM or WebRTC before Join. Both retain the same floor rules.
 lines. Typed turns exercise routing. Microphone input exercises capture and
 interruption detection; it is **not transcribed**. The optional local pipeline below adds experimental live inference; there is no hosted integration or measured 500 ms conversational reply claim.
 
+## Self-hosted HTTPS deployment
+
+See [deployment instructions](docs/deployment.md) for the Docker Compose gateway,
+owner authentication, TLS, internal network and optional local model image.
+The original loopback-only development workflow remains available.
+
 ## Run locally
 
 Use Python 3.11+ and Node.js 22.9+ on Windows, macOS, or Linux. The generated

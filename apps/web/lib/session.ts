@@ -33,7 +33,10 @@ type Callbacks = {
   notice?: (message: string) => void;
 };
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+function apiBase() {
+  const configured = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+  return configured === "/" ? window.location.origin : configured.replace(/\/$/, "");
+}
 
 export class RoomSession {
   private context: AudioContext | null = null;
@@ -91,7 +94,7 @@ export class RoomSession {
       if (this.closed) { this.stream.getTracks().forEach((t) => t.stop()); return; }
       this.source = this.context.createMediaStreamSource(this.stream);
       this.source.connect(this.node); // Worklet observes mic; it never mixes mic into output.
-      const response = await fetch(`${API}/v1/rooms`, {
+      const response = await fetch(`${apiBase()}/v1/rooms`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ request_id: crypto.randomUUID(), profile: this.profile, transport: this.transport, participants: this.participants }),
         signal: AbortSignal.timeout(6000),
@@ -113,7 +116,7 @@ export class RoomSession {
         safetySamples: Math.ceil(24000 * (this.context.baseLatency + outputLatency + 0.08)) });
       await new Promise<void>((resolve, reject) => {
         const socket = this.socket = new WebSocket(
-          `${API.replace(/^http/, "ws")}/v1/rooms/${this.room}/stream`, "agf.v1",
+          `${apiBase().replace(/^http/, "ws")}/v1/rooms/${this.room}/stream`, "agf.v1",
         );
         socket.binaryType = "arraybuffer";
         const timeout = window.setTimeout(() => reject(new Error("Room join timed out.")), 12000);
@@ -134,7 +137,7 @@ export class RoomSession {
             reject(new Error("Invalid room stream."));
           }
         };
-        socket.onerror = () => { window.clearTimeout(timeout); reject(new Error("Start the local API on port 8000.")); };
+        socket.onerror = () => { window.clearTimeout(timeout); reject(new Error("Could not connect to the room API.")); };
         socket.onclose = () => {
           window.clearTimeout(timeout);
           if (!this.closed) {
@@ -336,7 +339,7 @@ export class RoomSession {
     }
     this.socket?.close();
     if (this.joinTicket && this.room) {
-      void fetch(`${API}/v1/rooms/${this.room}/abandon`, {
+      void fetch(`${apiBase()}/v1/rooms/${this.room}/abandon`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: this.joinTicket }), keepalive: true,
       }).catch(() => {});

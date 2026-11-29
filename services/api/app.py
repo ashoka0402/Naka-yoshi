@@ -1,4 +1,4 @@
-"""Loopback-only development API. Production authentication is a later milestone."""
+"""Local development or single-owner authenticated reverse-proxy deployment."""
 
 import asyncio
 import importlib.util
@@ -20,7 +20,9 @@ from services.room.protocol import CLIENT_EVENT, FriendId, Strict
 from services.room.routing import IDS
 from services.room.runtime import RoomRuntime, SlowConsumer
 
-ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000"}
+from .security import LOCAL_ORIGINS, Security, TokenBucket
+
+ORIGINS = LOCAL_ORIGINS
 MAX_ROOMS = 1
 
 
@@ -64,6 +66,7 @@ local_pipeline = None
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global local_pipeline
+    app.state.security = Security.from_environment()
     try:
         if os.getenv("NAKAYOSHI_PREWARM") == "1":
             from services.room.adapters.local import LocalPipeline
@@ -79,7 +82,9 @@ async def lifespan(app: FastAPI):
         local_pipeline = None
 
 
-app = FastAPI(title="Nakayoshi · local interruption lab", lifespan=lifespan)
+app = FastAPI(
+    title="Nakayoshi", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=sorted(ORIGINS),
@@ -88,10 +93,18 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def no_cache_api(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/health")
 async def health():
     return {
         "ok": True,
+        "deployment": app.state.security.deployed,
         "profile": "local_fixture",
         "inference": "prerecorded",
         "local_pipeline_warmed": bool(local_pipeline and local_pipeline.models is not None),
@@ -105,9 +118,11 @@ async def health():
 
 @app.post("/v1/rooms", status_code=201)
 async def create_room(body: CreateRoom, request: Request):
-    if request.headers.get("origin") not in ORIGINS | {None}:
-        raise HTTPException(403, "origin_not_allowed")
+    if not request.app.state.security.allows(request.headers):
+        raise HTTPException(403, "access_denied")
     global local_pipeline
+    if request.app.state.security.deployed and body.transport == "livekit":
+        raise HTTPException(422, "deployment_requires_diagnostic_transport")
     if body.profile == "local_pipeline" and body.transport != "diagnostic":
         raise HTTPException(422, "local_pipeline_requires_diagnostic_transport")
     if body.transport == "livekit" and tuple(body.participants) != IDS:
@@ -176,7 +191,8 @@ def join_response(session: Session) -> dict:
 
 @app.websocket("/v1/rooms/{room}/stream")
 async def room_stream(websocket: WebSocket, room: str):
-    if websocket.headers.get("origin") not in ORIGINS:
+    security = websocket.app.state.security
+    if not security.allows(websocket.headers, socket=True):
         await websocket.close(code=1008, reason="origin_not_allowed")
         return
     protocols = {p.strip() for p in websocket.headers.get("sec-websocket-protocol", "").split(",")}
@@ -203,7 +219,10 @@ async def room_stream(websocket: WebSocket, room: str):
             await websocket.close(code=1008, reason="invalid_ticket")
             return
         # Recheck after await: only one of two competing sockets can consume a ticket.
-        if session.used:
+        if (
+            session.used or rooms.get(room) is not session
+            or time.monotonic() - session.created > 120
+        ):
             await websocket.close(code=1008, reason="ticket_consumed")
             return
         session.used = authenticated = True
@@ -216,7 +235,13 @@ async def room_stream(websocket: WebSocket, room: str):
             runtime = RoomRuntime(session.controller, websocket, session.pipeline)
         session.runtime = runtime
         await runtime.start()
+        connected_at = time.monotonic()
+        audio_rate = TokenBucket(75, 150, connected_at)
+        control_rate = TokenBucket(30, 60, connected_at)
         while not runtime.closed:
+            if security.deployed and time.monotonic() - connected_at >= 3600:
+                await websocket.close(code=1008, reason="room_duration_limit")
+                break
             if any(task.done() for task in runtime.background):
                 raise SlowConsumer("transport_failed")
             try:
@@ -226,6 +251,9 @@ async def room_stream(websocket: WebSocket, room: str):
             if incoming["type"] == "websocket.disconnect":
                 break
             if incoming.get("bytes") is not None:
+                if security.deployed and not audio_rate.take(time.monotonic()):
+                    await websocket.close(code=1008, reason="audio_rate_limit")
+                    break
                 if session.transport != "diagnostic":
                     await websocket.close(code=1008, reason="mic_uses_webrtc_only")
                     break
@@ -236,6 +264,9 @@ async def room_stream(websocket: WebSocket, room: str):
                 if not session.controller.muted:
                     runtime.push_input(pcm)
                 continue
+            if security.deployed and not control_rate.take(time.monotonic()):
+                await websocket.close(code=1008, reason="event_rate_limit")
+                break
             raw = incoming.get("text", "")
             if len(raw) > 8192:
                 await websocket.close(code=1009, reason="event_too_large")
@@ -261,8 +292,8 @@ async def room_stream(websocket: WebSocket, room: str):
 
 @app.post("/v1/rooms/{room}/abandon", status_code=204)
 async def abandon_room(room: str, body: Ticket, request: Request):
-    if request.headers.get("origin") not in ORIGINS | {None}:
-        raise HTTPException(403, "origin_not_allowed")
+    if not request.app.state.security.allows(request.headers):
+        raise HTTPException(403, "access_denied")
     session = rooms.get(room)
     if session and not session.used and secrets.compare_digest(session.token, body.token):
         rooms.pop(room, None)
