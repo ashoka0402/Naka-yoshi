@@ -57,3 +57,12 @@ formatting violation in the new inference runner. This change fixes that issue
 and implements sentence-level streamed LLM/TTS and first-clause timings.
 Sentence-boundary tests exercise the actual splitter; model streaming and
 cancellation require installed models and are not yet validated by this run.
+
+## Adaptive endpoint and early recognition
+
+[CI run 46303340325](https://github.com/ashoka0402/Naka-yoshi/actions/runs/46303340325)
+passed all three hosted jobs before this change. The new adaptive energy
+endpoint and one speculative recognition snapshot are covered by PCM decision
+and runtime tests. No model timing, VAD accuracy, or end-to-end latency claim
+is made. Early recognition is invalidated on resumed speech, and only a final
+endpoint can commit a transcript. Speculative dialogue and TTS are not enabled.

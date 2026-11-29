@@ -7,7 +7,6 @@ browser's independent gate. Queues are bounded; slow consumers fail closed.
 
 import asyncio
 import json
-import math
 import struct
 import time
 from collections import deque
@@ -20,6 +19,7 @@ from fastapi import WebSocket
 from .adapters.fixture import load_fixture
 from .audio_input import InputBuffer
 from .controller import SAMPLE_RATE, Clause, Effect, RoomController
+from .endpoint import AdaptiveEndpoint
 from .protocol import ClientEvent
 
 
@@ -43,7 +43,10 @@ class RoomRuntime:
         self.pipeline = pipeline
         self.recognition_task: asyncio.Task | None = None
         self.confirmed_input = False
-        self.quiet_samples = 0
+        self.endpoint = AdaptiveEndpoint()
+        self.speculation: asyncio.Task | None = None
+        self.early_tasks: set[asyncio.Task] = set()
+        self.continuation_candidate = False
         self.outbox: asyncio.Queue[Outbound] = asyncio.Queue(maxsize=12)
         self.producers: dict[str, asyncio.Task] = {}
         self.all_producers: set[asyncio.Task] = set()
@@ -119,15 +122,22 @@ class RoomRuntime:
             self.floor_open.set()
         if event.type == "interrupt.candidate" and self.controller.candidate is not previous:
             if self.pipeline:
-                self.reset_recognition()
+                # Browser VAD can re-arm during a hesitation in the same turn.
+                self.continuation_candidate = self.confirmed_input
+                if self.continuation_candidate:
+                    self.cancel_speculation()
+                else:
+                    self.reset_recognition()
             self.input.onset()
         if self.pipeline and event.type == "interrupt.confirm" and previous is not None:
             if self.controller.revision == previous.revision + 1:
                 self.confirmed_input = True
-                self.quiet_samples = 0
+                self.continuation_candidate = False
         if self.pipeline and event.type == "interrupt.clear" and previous is not None:
             if self.controller.candidate is None:
-                self.reset_recognition()
+                if not self.continuation_candidate:
+                    self.reset_recognition()
+                self.continuation_candidate = False
         stop_current = event.type == "control.stop" and (
             event.grant is None or event.grant == previous_grant
         )
@@ -140,36 +150,80 @@ class RoomRuntime:
             self.reset_recognition()
         self.apply(effects)
 
-    def reset_recognition(self):
+    def cancel_speculation(self):
+        if self.speculation:
+            self.speculation.cancel()
+            self.speculation = None
+            self.timings.append({"code": "early_recognition_discarded"})
+
+    def reset_recognition(self, *, preserve=None):
         if self.recognition_task:
             self.recognition_task.cancel()
             self.recognition_task = None
+        self.cancel_speculation()
+        for task in self.early_tasks:
+            if task is not preserve:
+                task.cancel()
         self.confirmed_input = False
-        self.quiet_samples = 0
+        self.continuation_candidate = False
+        self.endpoint.reset()
         self.input.clear_turn()
 
     def push_input(self, pcm: bytes):
         self.input.push(pcm)
-        if not self.pipeline or not self.confirmed_input:
+        if not self.pipeline:
             return
-        # Experimental endpointing, independent of continuous capture.
-        samples = struct.unpack(f"<{len(pcm) // 2}h", pcm)
-        rms = math.sqrt(sum(s * s for s in samples) / max(1, len(samples)))
-        self.quiet_samples = self.quiet_samples + len(samples) if rms < 500 else 0
+        if not self.confirmed_input:
+            if not self.controller.active and not self.controller.candidate:
+                self.endpoint.observe_idle(pcm)
+            return
         if self.input.overflowed:
             self.reset_recognition()
             self.event("diagnostic", {"code": "utterance_too_long"})
-        elif self.quiet_samples >= SAMPLE_RATE * 0.5 and self.input.utterance:
+            return
+        decision = self.endpoint.push(pcm)
+        if decision.action == "resume":
+            self.cancel_speculation()
+        if not self.input.utterance or self.controller.candidate:
+            return
+        if decision.action == "early":
+            # Snapshot includes the last voiced sample and a short silence tail.
+            self.speculation = asyncio.create_task(
+                self.early_recognize(bytes(self.input.utterance))
+            )
+            self.early_tasks.add(self.speculation)
+            self.speculation.add_done_callback(self.early_tasks.discard)
+        elif decision.action == "final":
             audio = bytes(self.input.utterance)
-            self.reset_recognition()
+            early, self.speculation = self.speculation, None
+            self.reset_recognition(preserve=early)
             self.recognition_task = asyncio.create_task(
-                self.recognize(audio, self.controller.revision)
+                self.recognize(audio, self.controller.revision, early)
             )
 
-    async def recognize(self, audio, revision):
+    async def early_recognize(self, audio):
+        started = time.monotonic()
         try:
-            text = await self.pipeline.recognize(audio)
-            if not self.closed:
+            return await self.pipeline.recognize(audio)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            return ""
+        finally:
+            self.timings.append({
+                "code": "early_recognition_finished",
+                "duration_ms": round((time.monotonic() - started) * 1000),
+            })
+
+    async def recognize(self, audio, revision, early=None):
+        try:
+            # No transcript is visible or committed until the endpoint is final.
+            text = await early if early is not None else ""
+            if text.strip():
+                self.timings.append({"code": "early_recognition_reused"})
+            else:
+                text = await self.pipeline.recognize(audio)
+            if not self.closed and self.recognition_task is asyncio.current_task():
                 self.apply(self.controller.commit_recognized(text, revision, time.monotonic()))
         except asyncio.CancelledError:
             raise
@@ -177,6 +231,8 @@ class RoomRuntime:
             if not self.closed:
                 self.event("diagnostic", {"code": "recognition_failed"})
         finally:
+            if early is not None and not early.done():
+                early.cancel()
             if self.recognition_task is asyncio.current_task():
                 self.recognition_task = None
 
@@ -327,7 +383,7 @@ class RoomRuntime:
         self.controller._invalidate("disconnect")
         self.controller.ended = True
         self.controller.ledger.clear()
-        tasks = list(self.all_producers) + self.background
+        tasks = list(self.all_producers) + self.background + list(self.early_tasks)
         if self.recognition_task:
             tasks.append(self.recognition_task)
         self.reset_recognition()

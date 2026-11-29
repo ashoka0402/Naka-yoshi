@@ -58,3 +58,27 @@ def test_recognized_revision_is_fenced(d):
     d.start()
     assert not d.room.commit_recognized("stale", 0, 0)
     assert d.room.context()[-1].text == "Mira, can we talk?"
+
+
+async def test_early_transcript_is_not_committed_before_final_endpoint(d):
+    runtime = RoomRuntime(d.room, None, StubRecognitionWithFixturePlayback())
+    runtime.push_input(b"\x10\x10" * 480)
+    runtime.dispatch(d.event("interrupt.candidate", {
+        "candidate": "speech", "input_sample": 0, "played_samples": 0,
+    }))
+    runtime.dispatch(d.event("interrupt.confirm", {
+        "candidate": "speech", "reason": "sustained_speech",
+    }))
+    for _ in range(12):
+        runtime.push_input(bytes(960))
+    early = runtime.speculation
+    assert early is not None
+    await early
+    assert not d.room.context()
+    assert d.room.active is None
+    for _ in range(13):
+        runtime.push_input(bytes(960))
+    await runtime.recognition_task
+    assert d.room.context()[-1].text == "Shin, hello"
+    assert any(item["code"] == "early_recognition_reused" for item in runtime.timings)
+    await runtime.close()

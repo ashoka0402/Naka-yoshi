@@ -72,8 +72,13 @@ loads models into process memory; subsequent turns reuse them. Set
 `NAKAYOSHI_PREWARM=1` in the API process environment to load all models before
 server startup completes. Missing weights or dependencies fail startup rather
 than silently switching to fixtures. Typed input
-and confirmed microphone speech followed by roughly 500 ms of quiet can
-trigger a reply. The detector is experimental and is not a validated VAD.
+and confirmed microphone speech followed by 500–800 ms of quiet can trigger
+a reply. An adaptive energy threshold learns low-level idle noise. One early
+recognition job starts at 240 ms of quiet; a resumed voice invalidates it and
+extends the final endpoint. A successful early transcript is reused only after
+the final endpoint, never spoken or committed speculatively. Empty/failed early
+recognition falls back to a full utterance. This is an experimental heuristic,
+not a validated VAD or partial-transcript stability model.
 Use headphones. Missing models or inference errors never fall back to paid APIs.
 
 The model receives only the bounded shared ledger. A single native inference
