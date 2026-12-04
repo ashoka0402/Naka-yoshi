@@ -6,6 +6,8 @@ Nakayoshi is a companionship project about the feel of a real group call. Kaito,
 
 [Run locally](#run-locally) · [Try the interruption demo](#try-the-hard-cases) · [Set up local AI](#optional-experimental-local-ai-profile) · [Deploy with HTTPS](#self-hosted-https-deployment)
 
+![Illustrated Nakayoshi call flow: Kaito speaks, you interrupt, then Shin and Yuki take turns.](docs/media/nakayoshi-call-flow.gif)
+
 ## What you can try today
 
 | Mode | What it does | What to know |
