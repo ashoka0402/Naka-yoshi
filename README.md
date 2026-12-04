@@ -1,17 +1,27 @@
 # Nakayoshi
 
-An interruption-first voice room for **Kaito, Shin, Yuki, Sakura, and You**.
+**Drop into a voice call with four AI friends. Talk to one, start a group conversation, or listen while they talk among themselves.**
 
-Version **0.2.0** adds the local LiveKit/WebRTC media adapter to the interruption
-controller. The implementation tackles the hardest correctness problem: yielding the
-floor immediately, rejecting late canceled audio, and keeping unheard text out
-of the shared conversation. It includes a runnable Next.js call room, a FastAPI
-worker, four distinct offline voice fixtures, and deterministic race tests.
-Choose diagnostic PCM or WebRTC before Join. Both retain the same floor rules.
+Nakayoshi is a companionship project about the feel of a real group call. Kaito, Shin, Yuki, and Sakura each have their own persona and voice. The goal is natural conversation in English, Hindi, and Hinglish, including code-switching. That language experience is a design goal, not a validated result.
 
-**The default profile is a diagnostic prototype.** The voices play original prerecorded test
-lines. Typed turns exercise routing. Microphone input exercises capture and
-interruption detection; it is **not transcribed**. The optional local pipeline below adds experimental live inference; there is no hosted integration or measured 500 ms conversational reply claim.
+[Run locally](#run-locally) · [Try the interruption demo](#try-the-hard-cases) · [Set up local AI](#optional-experimental-local-ai-profile) · [Deploy with HTTPS](#self-hosted-https-deployment)
+
+## What you can try today
+
+| Mode | What it does | What to know |
+| --- | --- | --- |
+| **Diagnostic PCM** | Play four prerecorded test voices, try typed routing, and interrupt a reply with your mic or the Stop button. | Default and quickest to try. Microphone speech is not transcribed in this mode. |
+| **Local AI conversation** | Run local speech recognition, dialogue, and synthesis. Talk to a friend, start a group topic, or listen in Spectator mode. | Experimental; requires model weights you provide and uses PCM. Hindi and Hinglish quality and live acoustic latency have not been verified. |
+| **WebRTC · local LiveKit** | Try the fixture voices over WebRTC on one machine. | Requires LiveKit Server and the full four-friend roster. Receiver-side playback evidence is uncalibrated. |
+
+## What makes the call work
+
+- **One voice at a time.** A turn controller gives one friend permission to speak, so replies do not talk over each other.
+- **You can interrupt.** Speaking or hitting Stop cuts off the active reply. Late audio from the canceled turn is rejected instead of playing after the interruption.
+- **Unheard words stay out of the conversation.** A generated line does not become shared context just because a model produced it. The room only keeps complete clauses supported by playback evidence.
+- **Room memory is temporary.** Clearing the room or leaving resets the conversation. No persistent conversation database is required.
+
+The prototype uses a Next.js call room and a FastAPI worker. Version **0.2.0** adds the local LiveKit/WebRTC adapter to the existing interruption controller. There is no hosted inference integration or measured 500 ms conversational reply claim.
 
 ## Self-hosted HTTPS deployment
 
@@ -25,7 +35,7 @@ Use Python 3.11+ and Node.js 22.9+ on Windows, macOS, or Linux. The generated
 speech WAVs are included. No FFmpeg, model download, GPU, Docker, account, or
 paid API key is needed to run them.
 
-From the extracted project directory:
+From the project root:
 
 ```sh
 python -m venv .venv
@@ -301,7 +311,7 @@ browser behavior and acoustic cutoff remain unverified here. See
 | Playback | Completion and drain are separate; captions remain provisional until reconciliation |
 | Failure | Candidate/ready/drain timeouts, bounded queues, fresh room on reconnect |
 | Privacy | Ephemeral input/context; no raw audio or conversation in diagnostics or disk writes |
-| Provider choice | Local fixtures only; policy denies external audio/text and billable fallback by default |
+| Provider choice | Prerecorded fixtures by default; optional local inference with your own model weights; no automatic hosted fallback |
 
 ## Continuous integration
 
@@ -404,10 +414,8 @@ run `npm run protocol` to regenerate the JSON Schema and TypeScript definitions.
 ## Next milestone
 
 Run the real WebRTC check and desktop browser/loopback acceptance on an unrestricted
-machine, then calibrate receiver-side playback evidence. Connect one resident
-local recognizer, a local dialogue model, and local
-TTS through the existing adapter contracts. Four personas share that inference
-pipeline. Keep the same race suite and add real acoustic measurements before
+machine, then calibrate receiver-side playback evidence. Validate the experimental local recognition, dialogue, and TTS pipeline with
+real model weights across all four personas. Keep the same race suite and add real acoustic measurements before
 tuning toward the 500 ms median goal. Hosted adapters remain a separate explicit
 configuration decision; none is contacted by this build.
 
